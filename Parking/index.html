@@ -231,7 +231,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK02</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK03</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -740,7 +740,7 @@ async function loadWallet(){
     <p class="muted">The spot gets ${Math.round(w.share*100)}% of every booking. Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
     <div class="tot" style="margin-top:10px">
       <div><b>${rs(t.earned)}</b><span>Total earned</span></div>
-      <div><b>${rs(t.paid)}</b><span>Paid to you so far</span></div>
+      <div><b>${rs(t.paid)}</b><span>Paid out so far</span></div>
       <div><b>${rs(t.nextPayout+t.due)}</b><span>To be paid Monday ${esc(w.nextMonday)}</span></div>
       <div><b>${rs(t.waiting)}</b><span>Waiting for Cashfree's transfer</span></div>
       <div><b>${rs(t.upcoming)}</b><span>Bookings not finished yet</span></div>
