@@ -252,7 +252,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 26-Nov-FIY60</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Nov-FIY61</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -608,7 +608,18 @@ async function verifyOtp(){
 function logout(){ forgetUser(); location.reload(); }
 
 // ---------- server calls ----------
+// (29-Nov, owner: "Could not load the listings (network problem) ... sometimes it opens after some time") a dropped
+// connection or a passing server error is retried once by itself (only for calls that are safe to repeat)
+const _SAFE_AGAIN=new Set(["search","texts","one","status","nudge"]);
 async function fiy(action, extra){
+  try{ return await _fiy(action, extra); }
+  catch(e){
+    if(e.message==="login" || !_SAFE_AGAIN.has(action) || !e._again) throw e;
+    await new Promise(r=>setTimeout(r,700));
+    return await _fiy(action, extra);
+  }
+}
+async function _fiy(action, extra){
   const u=getUser();
   // browsing needs no login; only unlocking / paying / numbers do
   if((!u||!u.sessionToken) && action!=="search" && action!=="one" && action!=="texts"){ showLogin(); throw new Error("login"); }
@@ -619,8 +630,9 @@ async function fiy(action, extra){
   // (24-Nov) run next to the database (Sydney): every listing read is local there; only the answer travels
   r=await fetch(`${SUPA_URL}/functions/v1/fiy?forceFunctionRegion=ap-southeast-2`,{method:"POST",signal:_ac?_ac.signal:undefined,headers:{"Content-Type":"application/json","apikey":SUPA_KEY,"Authorization":`Bearer ${SUPA_KEY}`},
     body:JSON.stringify(Object.assign({action,sessionToken:(u&&u.sessionToken)||""},extra||{}))});
-  }catch(e){ throw new Error(e && e.name==="AbortError" ? "the server took too long -- please try again" : "network problem -- please check your connection"); }
+  }catch(e){ const er=new Error(e && e.name==="AbortError" ? "the server took too long -- please try again" : "network problem -- please check your connection"); er._again=true; throw er; }
   finally{ if(_to) clearTimeout(_to); }
+  if(r.status>=500){ const er=new Error("the server is busy -- please try again"); er._again=true; throw er; }
   const d=await r.json().catch(()=>({success:false,error:"Unexpected server response."}));
   if(r.status===401){ forgetUser(); renderAccount(); showLogin(); throw new Error("login"); }
   if(!d.success) throw new Error(d.error||"Something went wrong.");
@@ -702,10 +714,43 @@ function setMode(m){
 // page, nothing is filtered while loading, and each city+mode list is kept for 5 minutes so toggling back is instant.
 let _reqSeq=0, _loading=false;
 const _cache={}, CACHE_MS=5*60*1000;
+// (29-Nov, owner: "searching is quite slow ... sometimes I see network problem") the listings now come from a ready-made
+// file on the CDN (fiy-public/<city>_<side>.json -- the same masked list every logged-out visitor gets, rebuilt by the fiy
+// server every few minutes), so a search no longer waits for the server to put together 1.7 MB in Sydney. A logged-in
+// visitor also asks the server for just the rows THEY unlocked (with their numbers). If the file can't be read, the old
+// server search is used.
+const PUBLIC_FILES=`${SUPA_URL}/storage/v1/object/public/fiy-public/`, FILE_STALE_MS=4*60*1000;
+async function publicList(city,m){
+  const ac=(typeof AbortController!=="undefined")?new AbortController():null, to=ac?setTimeout(()=>ac.abort(),20000):0;
+  try{
+    const r=await fetch(PUBLIC_FILES+encodeURIComponent(city+"_"+m)+".json",{signal:ac?ac.signal:undefined});
+    if(!r.ok) throw new Error("file "+r.status);
+    const d=await r.json();
+    if(!d || !Array.isArray(d.listings)) throw new Error("bad file");
+    // an old file is shown at once; the server is asked (quietly) to make a fresh one for the next search
+    if(!(Date.parse(d.builtAt)>Date.now()-FILE_STALE_MS)) fiy("nudge",{city,mode:m}).catch(()=>{});
+    return d;
+  } finally { if(to) clearTimeout(to); }
+}
+async function loadPool(city,m){
+  const u=getUser(), inn=!!(u && u.sessionToken);
+  const mineP=inn ? fiy("search",{city,mode:m,onlyMine:true}) : null;
+  if(mineP) mineP.catch(()=>{});
+  let pub;
+  try{ pub=await publicList(city,m); }
+  catch(e){ return fiy("search",{city,mode:m}); }   // no file: the server sends everything, as before
+  if(!mineP) return {listings:pub.listings};
+  let mine;
+  try{ mine=await mineP; }
+  catch(e){ if(e.message==="login") throw e; return fiy("search",{city,mode:m}); }
+  const byId=new Map(pub.listings.map((x,i)=>[String(x.id),i])), list=pub.listings.slice();
+  (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=x; });
+  return Object.assign({},mine,{listings:list});
+}
 function fetchPool(city,m){
   const k=city+"|"+m, c=_cache[k];
   if(c && Date.now()-c.t<CACHE_MS) return c.p;
-  const p=fiy("search",{city,mode:m}).catch(e=>{ delete _cache[k]; throw e; });
+  const p=loadPool(city,m).catch(e=>{ delete _cache[k]; throw e; });
   _cache[k]={t:Date.now(),p};
   return p;
 }
