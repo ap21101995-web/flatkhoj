@@ -252,7 +252,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Nov-FIY62</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Nov-FIY63</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -622,7 +622,7 @@ async function fiy(action, extra){
 async function _fiy(action, extra){
   const u=getUser();
   // browsing needs no login; only unlocking / paying / numbers do
-  if((!u||!u.sessionToken) && action!=="search" && action!=="one" && action!=="texts"){ showLogin(); throw new Error("login"); }
+  if((!u||!u.sessionToken) && action!=="search" && action!=="one" && action!=="texts" && action!=="nudge"){ showLogin(); throw new Error("login"); }
   // (21-Nov) a call that hangs must never freeze the page: give up after 30 s (the page then offers "Try again")
   const _ac=(typeof AbortController!=="undefined")?new AbortController():null, _to=_ac?setTimeout(()=>_ac.abort(),30000):0;
   let r;
