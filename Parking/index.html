@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<!-- FlatKhoj Parking (2026-11-29, owner) -- flatkhoj.com/Parking
+     Residents mark their society parking spot vacant; people without a spot book and pay for it; the guard lets the car in
+     on the green pass. Everything is served by the "parking" Supabase Edge Function (this page never reads a table
+     directly, so allotted numbers never reach a stranger's browser). Same OTP login as the rest of FlatKhoj. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>FlatKhoj Parking — Book a society parking spot</title>
+<meta name="description" content="Park inside a society near you: residents share their parking spot when it is empty, you book it by the hour and pay online.">
+<meta property="og:title" content="FlatKhoj Parking">
+<meta property="og:description" content="Book an empty society parking spot near you by the hour.">
+<meta property="og:url" content="https://flatkhoj.com/Parking/">
+<link rel="canonical" href="https://flatkhoj.com/Parking/">
+<link rel="icon" href="/icon-fiy-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fff; --bg2:#f4f6f5; --bg3:#e9eeec; --ink:#141414; --ink2:#444; --ink3:#7a7f7d; --border:#e1e6e4;
+  --pri:#0f766e; --pri-bg:#e6f4f2; --pri2:#115e59; --red:#c62828; --red-bg:#fdecea; --amber:#a15c07; --amber-bg:#fef3e2;
+  --green:#15803d; --green-bg:#e8f7ee; --radius:14px; --font:'Plus Jakarta Sans',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg2)}
+body{font-family:var(--font);color:var(--ink);min-height:100vh;padding-bottom:calc(76px + env(safe-area-inset-bottom));font-size:15px;line-height:1.45}
+a{color:var(--pri)}
+button,input,select,textarea{font-family:var(--font);font-size:15px}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:12px 16px}
+.logo{font-weight:800;font-size:18px;color:var(--ink);text-decoration:none}
+.logo b{color:var(--pri)}
+.top .sp{flex:1}
+.acct{border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer;font-size:14px}
+main{max-width:640px;margin:0 auto;padding:14px 16px}
+.card{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+h2{font-size:18px;font-weight:800;margin-bottom:10px}
+h3{font-size:15px;font-weight:700;margin:4px 0 8px}
+.muted{color:var(--ink3);font-size:13px}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1}
+label.f{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+input[type=text],input[type=tel],input[type=datetime-local],input[type=date],input[type=time],input[type=number],select,textarea{
+  width:100%;border:1px solid var(--border);border-radius:10px;padding:11px 12px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-offset:-1px;border-color:var(--pri)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer;text-decoration:none;min-height:44px}
+.btn-solid{background:var(--pri);color:#fff}
+.btn-solid:disabled{opacity:.55;cursor:default}
+.btn-ghost{background:var(--bg);color:var(--pri);border:1px solid var(--border)}
+.btn-red{background:var(--bg);color:var(--red);border:1px solid var(--border)}
+.btn-sm{padding:7px 12px;min-height:34px;font-size:13px;border-radius:10px}
+.btn-block{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink2)}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
+.okmsg{color:var(--green);font-size:13px;margin-top:8px}
+.soc{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border);cursor:pointer}
+.soc:first-child{border-top:none}
+.soc .n{font-weight:700}
+.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+.b-green{background:var(--green-bg);color:var(--green)}
+.b-grey{background:var(--bg3);color:var(--ink3)}
+.b-amber{background:var(--amber-bg);color:var(--amber)}
+.b-red{background:var(--red-bg);color:var(--red)}
+.b-pri{background:var(--pri-bg);color:var(--pri2)}
+.spot{border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px}
+.spot.best{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri) inset}
+.spot .code{font-weight:800;font-size:16px}
+.price{font-weight:800;font-size:18px}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--bg);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:none;background:none;padding:9px 2px 10px;font-size:11.5px;font-weight:700;color:var(--ink3);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button .i{font-size:19px;line-height:1}
+.tabs button.on{color:var(--pri)}
+.view{display:none}
+.view.on{display:block}
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40;display:none}
+.backdrop.show{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--bg);border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;
+  transform:translateY(110%);transition:transform .25s ease;max-height:92vh;overflow:auto;visibility:hidden}
+.sheet.show{transform:none;visibility:visible}
+.otp{display:flex;gap:8px;justify-content:space-between;margin-top:8px}
+.otp input{width:44px;text-align:center;font-size:20px;font-weight:700;padding:10px 0}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;max-width:90vw;display:none}
+.list-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.list-row:first-child{border-top:none}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days .chip{min-width:44px;text-align:center}
+.seg{display:flex;background:var(--bg3);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:none;background:none;border-radius:8px;padding:8px;font-weight:700;color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--bg);color:var(--pri);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tot div{background:var(--bg2);border-radius:10px;padding:10px}
+.tot b{display:block;font-size:18px}
+.tot span{font-size:12px;color:var(--ink3)}
+/* the green pass */
+.pass{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;overflow:auto;background:var(--bg)}
+.pass.show{display:flex}
+.pass .head{display:flex;align-items:center;padding:12px 16px;gap:10px}
+.pass .sig{margin:0 16px;border-radius:20px;padding:26px 18px;text-align:center;color:#fff;position:relative;overflow:hidden}
+.sig.green{background:#16a34a}
+.sig.amber{background:#b45309}
+.sig.red{background:#b91c1c}
+.sig.grey{background:#6b7280}
+.sig .big{font-size:30px;font-weight:800;letter-spacing:.02em}
+.sig .car{font-size:34px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.16);border-radius:12px;padding:8px 10px;margin:14px 0 6px;font-family:ui-monospace,Menlo,monospace}
+.sig .clock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:6px}
+.sig.green::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:sweep 2.2s linear infinite}
+@keyframes sweep{to{left:120%}}
+.pulse{display:inline-block;width:12px;height:12px;border-radius:50%;background:#fff;margin-right:8px;animation:pl 1s ease-in-out infinite}
+@keyframes pl{50%{opacity:.25;transform:scale(.7)}}
+.pass .info{padding:14px 16px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border)}
+.kv:first-child{border-top:none}
+.kv span:first-child{color:var(--ink3)}
+.kv span:last-child{font-weight:700;text-align:right}
+.map img{width:100%;border-radius:12px;border:1px solid var(--border);margin-top:8px}
+.gres{border-radius:14px;padding:16px;margin-top:12px;color:#fff}
+.gres.ok{background:#16a34a}
+.gres.no{background:#b91c1c}
+.gres .car{font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:800}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-align:left;vertical-align:top}
+.scrollx{overflow-x:auto}
+.foot{text-align:center;color:var(--ink3);font-size:12px;padding:16px 0 8px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/Parking/">FlatKhoj <b>Parking</b></a>
+  <span class="sp"></span>
+  <button class="acct" id="acctBtn" onclick="acctClick()">Log in</button>
+</header>
+
+<main>
+<!-- ================= FIND ================= -->
+<section class="view on" id="v-find">
+  <div class="card">
+    <h2>Park inside a society near you</h2>
+    <p class="muted">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
+    <div class="row" style="margin-top:6px">
+      <div class="grow"><label class="f" for="fFrom">From</label><input type="datetime-local" id="fFrom" onchange="timesChanged()"></div>
+      <div class="grow"><label class="f" for="fTo">Till</label><input type="datetime-local" id="fTo" onchange="timesChanged()"></div>
+    </div>
+    <div class="chips" id="durChips"></div>
+    <div class="err" id="timeErr"></div>
+    <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Find societies near me</button>
+  </div>
+  <div class="card hide" id="socCard">
+    <h3 id="socTitle">Societies within 500 m</h3>
+    <div id="socList"></div>
+  </div>
+  <div class="card hide" id="spotCard">
+    <div class="row"><button class="btn btn-ghost btn-sm" onclick="backToSocieties()">← Back</button><div class="grow"></div></div>
+    <h2 id="spotTitle" style="margin-top:10px"></h2>
+    <p class="muted" id="spotSub"></p>
+    <div id="spotList"></div>
+  </div>
+</section>
+
+<!-- ================= MY BOOKINGS ================= -->
+<section class="view" id="v-book">
+  <div class="card">
+    <h2>My bookings</h2>
+    <div id="bookList"><p class="muted">Log in to see your bookings.</p></div>
+  </div>
+  <div class="card">
+    <h2>My cars</h2>
+    <p class="muted">The guard checks the car number on your pass. A car number can be registered to only one phone number.</p>
+    <div id="carList" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="carIn" placeholder="Car number, e.g. MH02AB1234" autocapitalize="characters" class="grow">
+      <button class="btn btn-solid" onclick="addCar('carIn','carErr')">Add</button>
+    </div>
+    <div class="err" id="carErr"></div>
+  </div>
+</section>
+
+<!-- ================= MY SPOT (residents) ================= -->
+<section class="view" id="v-spot">
+  <div id="spotHome">
+    <div class="card">
+      <h2>Share your parking spot</h2>
+      <p class="muted">When your spot is empty, let someone park there and earn from it. FlatKhoj keeps 20%, and you get 80%, paid to your UPI every Monday.</p>
+      <div id="mySpots" style="margin-top:10px"><p class="muted">Log in with the mobile number your society allotted the spot to.</p></div>
+    </div>
+    <div class="card">
+      <h3>Find my spot</h3>
+      <p class="muted">Don't see your spot above? Choose your society and enter your spot number.</p>
+      <label class="f" for="fsSoc">Society</label><select id="fsSoc"></select>
+      <label class="f" for="fsCode">Spot number</label><input type="text" id="fsCode" placeholder="e.g. B1-23">
+      <button class="btn btn-solid btn-block" style="margin-top:12px" onclick="findMySpot()">Find</button>
+      <div class="err" id="fsErr"></div>
+    </div>
+  </div>
+  <div id="spotMgr" class="hide"></div>
+</section>
+
+<!-- ================= GUARD ================= -->
+<section class="view" id="v-guard">
+  <div class="card">
+    <div class="row"><h2 class="grow" id="gTitle">Gate check</h2><select id="gSoc" class="hide" style="width:auto" onchange="guardLoad()"></select></div>
+    <p class="muted">Type the car number (or the booking code on the pass) to check that the parking is paid for.</p>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="gIn" placeholder="MH02AB1234" autocapitalize="characters" class="grow" onkeydown="if(event.key==='Enter')guardCheck()">
+      <button class="btn btn-solid" onclick="guardCheck()">Check</button>
+    </div>
+    <div id="gRes"></div>
+  </div>
+  <div class="card">
+    <div class="row"><h3 class="grow">Today's bookings</h3><button class="btn btn-ghost btn-sm" onclick="guardLoad()">Refresh</button></div>
+    <div id="gList"></div>
+    <div class="map" id="gMap"></div>
+  </div>
+</section>
+
+<!-- ================= ADMIN (FlatKhoj owner) ================= -->
+<section class="view" id="v-admin">
+  <div class="card">
+    <div class="row"><h2 class="grow">Parking admin</h2><button class="btn btn-ghost btn-sm" onclick="admLoad()">Refresh</button></div>
+    <div id="admSummary" class="muted"></div>
+  </div>
+  <div class="card" id="admPayCard">
+    <h3>Payouts to pay</h3>
+    <p class="muted">Made every Monday at 00:30 for bookings that have ended, once Cashfree has transferred the money to FlatKhoj. Pay each owner on UPI, then mark it paid with the reference number.</p>
+    <div id="admPayouts"></div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="admRun(false)">Check Cashfree transfers now</button>
+    <button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="admRun(true)">Make payouts now (week ended last Sunday)</button>
+    <div class="okmsg" id="admRunMsg"></div>
+  </div>
+  <div class="card hide" id="admRefCard"><h3>Refunds needed</h3><p class="muted">Paid after the 20-minute hold ran out, and someone else had taken that time. Refund them in Cashfree, then tick them off here.</p><div id="admRefunds"></div></div>
+  <div class="card">
+    <div class="row"><h3 class="grow">Societies</h3><button class="btn btn-solid btn-sm" onclick="admEdit(null)">+ Add society</button></div>
+    <div id="admSocs"></div>
+  </div>
+  <div class="card hide" id="admForm"></div>
+  <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
+</section>
+
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK01</div>
+</main>
+
+<nav class="tabs" id="tabs">
+  <button class="on" data-v="find" onclick="tab('find')"><span class="i">🔎</span>Find</button>
+  <button data-v="book" onclick="tab('book')"><span class="i">🎫</span>My bookings</button>
+  <button data-v="spot" onclick="tab('spot')"><span class="i">🅿️</span>My spot</button>
+  <button data-v="guard" class="hide" onclick="tab('guard')"><span class="i">🛡️</span>Guard</button>
+  <button data-v="admin" class="hide" onclick="tab('admin')"><span class="i">⚙️</span>Admin</button>
+</nav>
+
+<!-- the green pass -->
+<div class="pass" id="pass">
+  <div class="head"><button class="btn btn-ghost btn-sm" onclick="closePass()">← Back</button><div class="grow"></div><span class="muted" id="passCode"></span></div>
+  <div class="sig grey" id="sig"></div>
+  <div class="info">
+    <div class="card" id="passCarCard">
+      <label class="f" for="passCar">Entering with</label>
+      <select id="passCar" onchange="changeCar(this.value)"></select>
+      <div class="err" id="passErr"></div>
+    </div>
+    <div class="card" id="passInfo"></div>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop" onclick="closeSheets()"></div>
+<div class="sheet" id="loginSheet" role="dialog" aria-label="Log in">
+  <div id="lg1">
+    <h2>Log in</h2>
+    <p class="muted">We'll send a 6-digit OTP to your WhatsApp. This is the same FlatKhoj login you use everywhere on FlatKhoj.</p>
+    <label class="f" for="lgPhone">Mobile number</label>
+    <input type="tel" id="lgPhone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" onkeydown="if(event.key==='Enter')sendOtp()">
+    <button class="btn btn-solid btn-block" id="lgSend" style="margin-top:12px" onclick="sendOtp()">Send OTP →</button>
+    <div class="err" id="lgErr1"></div>
+  </div>
+  <div id="lg2" class="hide">
+    <h2>Enter OTP</h2>
+    <p class="muted">Sent to <b id="lgTo"></b> · <a href="#" onclick="lgBack();return false">change</a></p>
+    <div class="otp" id="otpBoxes"></div>
+    <button class="btn btn-solid btn-block" id="lgVerify" style="margin-top:14px" onclick="verifyOtp()">Verify & continue →</button>
+    <div class="row" style="justify-content:center;margin-top:8px"><a href="#" onclick="sendOtp(true);return false" class="muted">Resend OTP</a></div>
+    <div class="err" id="lgErr2"></div>
+  </div>
+</div>
+<div class="sheet" id="bookSheet" role="dialog" aria-label="Book"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPA_URL = 'https://hbvdboxyppsmcuqgbpwp.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidmRib3h5cHBzbWN1cWdicHdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNTIxMzUsImV4cCI6MjA4OTcyODEzNX0.h0qTsmhwSUBREHfHUx-Wxdkk12Tg58qnVwwkb-AHui4';
+const FN = SUPA_URL + '/functions/v1/parking?forceFunctionRegion=ap-southeast-2';
+const CASHFREE_ENV = 'production';
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+let ME = null, SOCS = [], curSoc = null, curSpotId = null, passId = null, passTimer = 0, clockTimer = 0, _cfLoad = null;
+
+// ---------- small helpers ----------
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function toast(m,ms){ const t=$("toast"); t.textContent=m; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",ms||3000); }
+const TZ={timeZone:"Asia/Kolkata"};
+function fTime(iso){ return new Date(iso).toLocaleTimeString("en-IN",{...TZ,hour:"numeric",minute:"2-digit"}); }
+function fDay(iso){
+  const d=new Date(iso), k=x=>x.toLocaleDateString("en-CA",TZ), now=new Date();
+  if(k(d)===k(now)) return "Today"; if(k(d)===k(new Date(now.getTime()+864e5))) return "Tomorrow";
+  return d.toLocaleDateString("en-IN",{...TZ,weekday:"short",day:"numeric",month:"short"});
+}
+function fWhen(a,b){ const da=fDay(a), db=fDay(b); return da===db ? `${da}, ${fTime(a)} – ${fTime(b)}` : `${da} ${fTime(a)} – ${db} ${fTime(b)}`; }
+function fHours(h){ return h>=48 ? `${Math.round(h/24*10)/10} days` : `${h} h`; }
+function rs(n){ return "₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2}); }
+function localInput(d){ const p=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+function minToTime(m){ m=m%1440; const h=Math.floor(m/60), mm=m%60, ap=h<12?"AM":"PM", h12=h%12||12; return `${h12}:${String(mm).padStart(2,"0")} ${ap}`; }
+function timeToMin(v){ const [h,m]=String(v||"").split(":").map(Number); return (h||0)*60+(m||0); }
+function busy(btn,on,label){ if(!btn) return; if(on){ btn._t=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="spin"></span> '+(label||"Please wait…"); } else { btn.disabled=false; if(btn._t) btn.innerHTML=btn._t; } }
+
+// ---------- login (same OTP backend and saved login as the rest of FlatKhoj) ----------
+const TEST_PHONE="1111111111";
+function getUser(){ try{ return JSON.parse(sessionStorage.getItem("fmh_user_test")) || JSON.parse(localStorage.getItem("fmh_user")); }catch(e){ return null; } }
+function saveUser(u){ try{ if(u && u.phone===TEST_PHONE) sessionStorage.setItem("fmh_user_test",JSON.stringify(u)); else localStorage.setItem("fmh_user",JSON.stringify(u)); }catch(e){} }
+function forgetUser(){ try{ sessionStorage.removeItem("fmh_user_test"); }catch(e){} try{ localStorage.removeItem("fmh_user"); }catch(e){} }
+let lgPhone="", afterLogin=null;
+function openSheet(id){ $("backdrop").classList.add("show"); $(id).classList.add("show"); }
+function closeSheets(){ $("backdrop").classList.remove("show"); document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("show")); }
+function showLogin(then){ afterLogin=then||null; lgBack(); openSheet("loginSheet"); setTimeout(()=>$("lgPhone").focus(),250); }
+function lgBack(){ $("lg1").classList.remove("hide"); $("lg2").classList.add("hide"); }
+function buildOtpBoxes(){
+  const w=$("otpBoxes"); w.innerHTML="";
+  for(let i=0;i<6;i++){
+    const b=document.createElement("input"); b.inputMode="numeric"; b.maxLength=1; b.id="o"+i; b.autocomplete=i===0?"one-time-code":"off"; b.setAttribute("aria-label","OTP digit "+(i+1));
+    b.oninput=()=>{ const v=b.value.replace(/\D/g,""); if(v.length>1){ v.slice(0,6).split("").forEach((c,j)=>{ const x=$("o"+j); if(x) x.value=c; }); if(v.length>=6) verifyOtp(); return; }
+      b.value=v; if(v&&i<5) $("o"+(i+1)).focus(); if(i===5&&v) verifyOtp(); };
+    b.onkeydown=e=>{ if(e.key==="Backspace"&&!b.value&&i>0) $("o"+(i-1)).focus(); if(e.key==="Enter") verifyOtp(); };
+    w.appendChild(b);
+  }
+}
+async function sendOtp(resend){
+  const p=$("lgPhone").value.replace(/\D/g,""), err=$("lgErr1"); err.textContent="";
+  if(p.length!==10 || (!/^[6-9]/.test(p) && p!==TEST_PHONE)){ err.textContent="Please enter a valid 10-digit Indian mobile number."; return; }
+  lgPhone=p; const btn=$("lgSend"); busy(btn,true,"Sending OTP…");
+  try{
+    const r=await fetch(`${SUPA_URL}/functions/v1/otp`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${SUPA_KEY}`},body:JSON.stringify({action:"send",phone:p})});
+    const d=await r.json();
+    if(!d.success){ (resend?$("lgErr2"):err).textContent=d.error||"Could not send the OTP. Please try again."; return; }
+    $("lgTo").textContent="+91 "+p.replace(/(\d{5})(\d{5})/,"$1 $2");
+    $("lg1").classList.add("hide"); $("lg2").classList.remove("hide"); buildOtpBoxes(); setTimeout(()=>$("o0").focus(),100);
+    if(resend) toast("A new OTP has been sent.");
+  }catch(e){ err.textContent="Network error. Please check your connection and try again."; }
+  finally{ busy(btn,false); }
+}
+async function verifyOtp(){
+  let otp=""; for(let i=0;i<6;i++) otp+=($("o"+i)||{}).value||"";
+  const err=$("lgErr2"); err.textContent="";
+  if(otp.length<6){ err.textContent="Enter the 6-digit OTP."; return; }
+  const btn=$("lgVerify"); if(btn.disabled) return; busy(btn,true,"Verifying…");
+  try{
+    const r=await fetch(`${SUPA_URL}/functions/v1/otp`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${SUPA_KEY}`},body:JSON.stringify({action:"verify",phone:lgPhone,otp})});
+    const d=await r.json();
+    if(!d.success){ err.textContent=d.error||"Wrong OTP. Please try again."; return; }
+    saveUser({phone:lgPhone,name:"",userId:d.userId,sessionToken:d.sessionToken,joinedAt:Date.now()});
+    closeSheets(); await loadMe();
+    const then=afterLogin; afterLogin=null; if(then) then();
+  }catch(e){ err.textContent="Network error. Please try again."; }
+  finally{ busy(btn,false); }
+}
+function acctClick(){
+  if(!getUser()) return showLogin();
+  if(confirmLogout()) { forgetUser(); location.href="/Parking/"; }
+}
+let _lo=0;
+function confirmLogout(){ if(Date.now()-_lo<4000) return true; _lo=Date.now(); toast("Tap again to log out."); return false; }
+
+// ---------- server ----------
+async function pk(action, extra, needLogin){
+  const u=getUser();
+  if(needLogin!==false && (!u||!u.sessionToken)){ showLogin(); throw new Error("login"); }
+  let r;
+  try{
+    r=await fetch(FN,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({action,sessionToken:(u&&u.sessionToken)||""},extra||{}))});
+  }catch(e){ throw new Error("Network problem — please check your connection."); }
+  const d=await r.json().catch(()=>({success:false,error:"Unexpected server response."}));
+  if(r.status===401 && needLogin!==false){ forgetUser(); ME=null; renderAcct(); showLogin(); throw new Error("login"); }
+  if(!d.success){ const e=new Error(d.error||"Something went wrong."); e.data=d; throw e; }
+  return d;
+}
+
+// ---------- tabs ----------
+function tab(v){
+  document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  window.scrollTo(0,0);
+  if(v==="book") renderBookings();
+  if(v==="spot"){ showSpotHome(); loadSocList(); }
+  if(v==="guard") guardLoad();
+  if(v==="admin") admLoad();
+  try{ history.replaceState(null,"","#"+v); }catch(e){}
+}
+function renderAcct(){
+  const u=getUser(); $("acctBtn").textContent=u ? "+91 "+String(u.phone).slice(0,5)+"…" : "Log in";
+  document.querySelector('#tabs [data-v="guard"]').classList.toggle("hide",!(ME && ME.guardOf && ME.guardOf.length));
+  document.querySelector('#tabs [data-v="admin"]').classList.toggle("hide",!(ME && ME.admin));
+}
+async function loadMe(){
+  if(!getUser()){ ME=null; renderAcct(); return null; }
+  try{ ME=await pk("me"); }catch(e){ if(e.message!=="login") toast(e.message); }
+  renderAcct(); renderMySpots(); renderCars(); return ME;
+}
+
+// ================= FIND =================
+function defaultTimes(){
+  const n=new Date(); n.setSeconds(0,0); n.setMinutes(n.getMinutes()<30?30:60);
+  $("fFrom").value=localInput(n); $("fTo").value=localInput(new Date(n.getTime()+3*3600e3));
+  $("fFrom").min=localInput(new Date(Date.now()-10*60e3));
+}
+function renderDurChips(){
+  $("durChips").innerHTML=[2,4,6,10,24].map(h=>`<button class="chip" onclick="setDur(${h})">${h<24?h+" hours":"1 day"}</button>`).join("");
+}
+function setDur(h){ const a=new Date($("fFrom").value); if(isNaN(a)) return; $("fTo").value=localInput(new Date(a.getTime()+h*3600e3)); timesChanged(); }
+function getTimes(){
+  const a=new Date($("fFrom").value), b=new Date($("fTo").value);
+  if(isNaN(a)||isNaN(b)) throw new Error("Please choose the start and end time.");
+  if(b<=a) throw new Error("The end time must be after the start time.");
+  if(b-a<3600e3) throw new Error("Please book at least 1 hour.");
+  return {from:a.toISOString(), to:b.toISOString()};
+}
+let _lastLoc=null, _radius=500;
+function timesChanged(){
+  $("timeErr").textContent="";
+  try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
+  if(curSoc) openSociety(curSoc); else if(_lastLoc) loadNear();
+}
+function findNear(){
+  $("timeErr").textContent="";
+  try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
+  if(!navigator.geolocation){ $("timeErr").textContent="Your browser can't share your location."; return; }
+  const btn=$("locBtn"); busy(btn,true,"Finding your location…");
+  navigator.geolocation.getCurrentPosition(p=>{
+    busy(btn,false); _lastLoc={lat:p.coords.latitude,lng:p.coords.longitude}; _radius=500; loadNear();
+  },e=>{
+    busy(btn,false);
+    $("timeErr").innerHTML="Couldn't get your location. Please allow location for this site, then try again."+(e&&e.code===1?" (Location permission was refused.)":"");
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+async function loadNear(){
+  let t; try{ t=getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
+  $("socCard").classList.remove("hide"); $("spotCard").classList.add("hide"); curSoc=null;
+  $("socTitle").textContent=`Societies within ${_radius>=1000?_radius/1000+" km":_radius+" m"}`;
+  $("socList").innerHTML='<p class="muted"><span class="spin"></span> Looking for spots…</p>';
+  try{
+    const d=await pk("near",{..._lastLoc,..._ifRadius(),...t},false);
+    if(!d.societies.length){
+      const near=(d.nearest||[]).map(s=>`${esc(s.name)} (${s.dist>=1000?(s.dist/1000).toFixed(1)+" km":s.dist+" m"})`).join(", ");
+      $("socList").innerHTML=`<p>No society on FlatKhoj Parking within ${_radius>=1000?_radius/1000+" km":_radius+" m"} of you yet.</p>`+
+        (near?`<p class="muted" style="margin-top:6px">Nearest: ${near}</p>`:"")+
+        (_radius<2000?`<button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="_radius=2000;loadNear()">Show societies within 2 km</button>`:"");
+      return;
+    }
+    $("socList").innerHTML=d.societies.map(s=>`
+      <div class="soc" onclick="openSociety(${s.id})" role="button" tabindex="0">
+        <div class="grow"><div class="n">${esc(s.name)}</div><div class="muted">${s.dist} m away${s.address?" · "+esc(s.address):""}</div></div>
+        <div style="text-align:right">${s.available>0?`<span class="badge b-green">${s.available} spot${s.available>1?"s":""} free</span><div class="muted" style="margin-top:4px">${rs(s.price)}</div>`:`<span class="badge b-grey">None free</span>`}</div>
+      </div>`).join("");
+  }catch(e){ $("socList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+function _ifRadius(){ return {radius:_radius}; }
+function backToSocieties(){ curSoc=null; $("spotCard").classList.add("hide"); if(_lastLoc) loadNear(); else $("socCard").classList.add("hide"); }
+async function openSociety(id){
+  let t; try{ t=getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
+  curSoc=id; $("socCard").classList.add("hide"); $("spotCard").classList.remove("hide");
+  $("spotTitle").textContent="Loading…"; $("spotSub").textContent=""; $("spotList").innerHTML='<p class="muted"><span class="spin"></span></p>';
+  try{
+    const d=await pk("spots",{societyId:id,...t},false);
+    $("spotTitle").textContent=d.society.name;
+    $("spotSub").textContent=`${fWhen(t.from,t.to)} · ${rs(d.price)} (${rs(d.society.rate)}/hour)`;
+    if(!d.spots.length){ $("spotList").innerHTML='<p style="margin-top:10px">No spot is free for this whole time. Try a shorter time, or another society.</p>'; return; }
+    // (owner) the closest match first, so longer free windows stay for people who need them
+    _spotView={price:d.price,codes:Object.fromEntries(d.spots.map(s=>[s.id,s.code]))};
+    $("spotList").innerHTML=d.spots.map((s,i)=>`
+      <div class="spot ${i===0?"best":""}">
+        <div class="row"><div class="grow"><span class="code">Spot ${esc(s.code)}</span> ${i===0?'<span class="badge b-pri">Best match</span>':""}
+          ${s.hint?`<div class="muted">${esc(s.hint)}</div>`:""}</div>
+          <button class="btn btn-solid btn-sm" onclick="startBook(${s.id})">Book ${rs(d.price)}</button></div>
+        <div class="muted" style="margin-top:6px">Free ${fWhen(s.freeFrom,s.freeTo)} (${fHours(s.freeHours)})</div>
+      </div>`).join("");
+    window.scrollTo(0,0);
+  }catch(e){ $("spotList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+
+// ---------- booking + paying ----------
+let _spotView={price:0,codes:{}};
+function startBook(spotId){
+  const code=esc(_spotView.codes[spotId]||""), price=_spotView.price;
+  if(!getUser()) return showLogin(()=>startBook(spotId));
+  let t; try{ t=getTimes(); }catch(e){ toast(e.message); return; }
+  const cars=(ME&&ME.cars)||[];
+  $("bookSheet").innerHTML=`
+    <h2>Book spot ${code}</h2>
+    <p class="muted">${esc(fWhen(t.from,t.to))}</p>
+    <label class="f">Which car?</label>
+    <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
+    <div class="row" style="margin-top:8px"><input type="text" id="bkCarIn" class="grow" placeholder="Add a car, e.g. MH02AB1234" autocapitalize="characters"><button class="btn btn-ghost" onclick="addCar('bkCarIn','bkErr',true)">Add</button></div>
+    <p class="muted" style="margin-top:12px">Pay now. Once it's paid, a green pass appears on your phone. Show it to the society guard at the gate. Unpaid bookings are released after 20 minutes.</p>
+    <button class="btn btn-solid btn-block" id="bkPay" style="margin-top:12px" onclick="payBook(${spotId})">Pay ${rs(price)}</button>
+    <div class="err" id="bkErr"></div>`;
+  openSheet("bookSheet");
+}
+function loadCashfree(){
+  if(window.Cashfree) return Promise.resolve();
+  if(_cfLoad) return _cfLoad;
+  _cfLoad=new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src="https://sdk.cashfree.com/js/v3/cashfree.js";
+    s.onload=ok; s.onerror=()=>{ _cfLoad=null; bad(new Error("Could not load the payment page. Please check your connection.")); }; document.head.appendChild(s); });
+  return _cfLoad;
+}
+async function payBook(spotId){
+  const sel=document.querySelector('input[name="bkCar"]:checked'), err=$("bkErr"); err.textContent="";
+  if(!sel){ err.textContent="Please add or choose your car."; return; }
+  let t; try{ t=getTimes(); }catch(e){ err.textContent=e.message; return; }
+  const btn=$("bkPay"); busy(btn,true,"Opening secure payment…");
+  try{
+    loadCashfree().catch(()=>{});
+    const d=await pk("book",{spotId,carId:Number(sel.value),...t});
+    await loadCashfree();
+    Cashfree({mode:CASHFREE_ENV}).checkout({paymentSessionId:d.payment_session_id,redirectTarget:"_self"});
+    setTimeout(()=>busy(btn,false),15000);
+  }catch(e){ busy(btn,false); if(e.message!=="login") err.textContent=e.message; }
+}
+async function afterPayment(orderId){
+  try{ history.replaceState(null,"","/Parking/#book"); }catch(e){}
+  tab("book"); toast("Checking your payment…",6000);
+  for(let i=0;i<8;i++){
+    try{
+      const d=await pk("confirm",{orderId});
+      if(d.status==="paid"){ await loadMe(); renderBookings(); openPass(d.bookingId); toast("Paid! Show this pass at the gate."); return; }
+      if(d.status==="refund_needed"){ toast("Your payment came after the spot was released and someone else booked it. FlatKhoj will refund you in full.",9000); return; }
+      if(d.status==="expired"||d.status==="cancelled"){ toast("The payment didn't go through, so the spot was released. Please book again.",7000); return; }
+    }catch(e){ if(e.message==="login") return; }
+    await new Promise(r=>setTimeout(r,3000));
+  }
+  toast("We haven't got the payment confirmation yet. If money was taken, the booking appears here within a few minutes.",9000);
+}
+
+// ================= MY BOOKINGS + CARS =================
+function renderBookings(){
+  const el=$("bookList");
+  if(!getUser()){ el.innerHTML='<p class="muted">Log in to see your bookings.</p><button class="btn btn-solid" style="margin-top:10px" onclick="showLogin(()=>tab(\'book\'))">Log in</button>'; return; }
+  const bs=(ME&&ME.bookings)||[];
+  if(!bs.length){ el.innerHTML='<p class="muted">No bookings yet. Go to Find to book a spot.</p>'; return; }
+  const now=Date.now();
+  el.innerHTML=bs.slice().sort((a,b)=>Date.parse(a.from)-Date.parse(b.from)).map(b=>{
+    const live=now>=Date.parse(b.from)-30*60e3 && now<=Date.parse(b.to), past=now>Date.parse(b.to);
+    const tag=b.status==="refund_needed"?'<span class="badge b-amber">Refund due</span>':past?'<span class="badge b-grey">Finished</span>':live?'<span class="badge b-green">Active now</span>':'<span class="badge b-pri">Upcoming</span>';
+    return `<div class="list-row" ${b.status==="paid"?`onclick="openPass(${b.id})" style="cursor:pointer"`:""}>
+      <div class="grow"><b>${esc(b.society&&b.society.name)}</b> · Spot ${esc(b.spot&&b.spot.code)}<div class="muted">${esc(fWhen(b.from,b.to))} · ${esc(b.car||"")} · ${rs(b.amount)}</div></div>
+      <div>${tag}${b.status==="paid"&&!past?'<div><button class="btn btn-solid btn-sm" style="margin-top:6px">Pass</button></div>':""}</div></div>`;
+  }).join("");
+}
+function renderCars(){
+  const el=$("carList"); const cs=(ME&&ME.cars)||[];
+  el.innerHTML=cs.length?cs.map(c=>`<div class="list-row"><b class="grow">${esc(c.number)} <span class="muted">${esc(c.label||"")}</span></b><button class="btn btn-red btn-sm" onclick="removeCar(${c.id})">Remove</button></div>`).join(""):'<p class="muted">No cars added yet.</p>';
+}
+async function addCar(inputId, errId, inSheet){
+  const v=$(inputId).value.trim(), err=$(errId); err.textContent="";
+  if(!v){ err.textContent="Enter the car number."; return; }
+  try{
+    await pk("car_add",{number:v}); $(inputId).value=""; await loadMe(); toast("Car added.");
+    if(inSheet){ const cs=ME.cars||[]; $("bkCars").innerHTML=cs.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===cs.length-1?"checked":""}> <b>${esc(c.number)}</b></label>`).join(""); }
+  }catch(e){
+    if(e.message==="login") return;
+    err.innerHTML=esc(e.message)+(e.data&&e.data.support?' <a href="/support.html">Contact support</a>':"");
+  }
+}
+async function removeCar(id){ try{ await pk("car_remove",{carId:id}); await loadMe(); }catch(e){ if(e.message!=="login") toast(e.message,5000); } }
+
+// ---------- the green pass ----------
+async function openPass(id){
+  passId=id; $("pass").classList.add("show"); document.body.style.overflow="hidden";
+  $("sig").className="sig grey"; $("sig").innerHTML='<span class="spin"></span>'; await refreshPass();
+  clearInterval(passTimer); passTimer=setInterval(refreshPass,30000);
+  clearInterval(clockTimer); clockTimer=setInterval(tickClock,1000);
+}
+function closePass(){ $("pass").classList.remove("show"); document.body.style.overflow=""; clearInterval(passTimer); clearInterval(clockTimer); passId=null; }
+function tickClock(){ const c=$("passClock"); if(c) c.textContent=new Date().toLocaleTimeString("en-IN",{...TZ,hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
+async function refreshPass(){
+  if(!passId) return;
+  let d; try{ d=await pk("pass",{bookingId:passId}); }catch(e){ if(e.message!=="login") $("passErr").textContent=e.message; return; }
+  const b=d.booking, sig=$("sig"); $("passCode").textContent="Booking "+b.code;
+  const head={green:["green",'<span class="pulse"></span>PAID — LET IN'],early:["amber","NOT YET"],ended:["grey","BOOKING ENDED"],unpaid:["red","NOT PAID"],nocar:["red","CHOOSE YOUR CAR"]}[d.state]||["grey",d.state];
+  sig.className="sig "+head[0];
+  sig.innerHTML=`<div class="big">${head[1]}</div>
+    <div class="car">${esc(b.car||"— — —")}</div>
+    <div style="font-weight:700">${esc(b.society.name)} · Spot ${esc(b.spot.code)}</div>
+    <div>${esc(fWhen(b.from,b.to))}</div>
+    ${d.state==="early"?`<div style="margin-top:6px">The pass turns green at ${esc(fTime(d.opensAt))}</div>`:""}
+    <div class="clock" id="passClock"></div>`;
+  tickClock();
+  const cars=(ME&&ME.cars)||[];
+  $("passCarCard").classList.toggle("hide",d.state==="ended"||d.state==="unpaid");
+  $("passCar").innerHTML=(b.carId?"":'<option value="">Choose…</option>')+cars.map(c=>`<option value="${c.id}" ${c.id===b.carId?"selected":""}>${esc(c.number)}${c.label?" · "+esc(c.label):""}</option>`).join("");
+  const s=b.society;
+  $("passInfo").innerHTML=`
+    <div class="kv"><span>Society</span><span>${esc(s.name)}</span></div>
+    ${s.address?`<div class="kv"><span>Address</span><span>${esc(s.address)}</span></div>`:""}
+    <div class="kv"><span>Your spot</span><span>${esc(b.spot.code)}${b.spot.hint?" · "+esc(b.spot.hint):""}</span></div>
+    <div class="kv"><span>Time</span><span>${esc(fWhen(b.from,b.to))}</span></div>
+    <div class="kv"><span>Paid</span><span>${rs(b.amount)}</span></div>
+    ${b.enteredAt?`<div class="kv"><span>Entered</span><span>${esc(fTime(b.enteredAt))}</span></div>`:""}
+    ${s.notes?`<p class="muted" style="margin-top:8px">${esc(s.notes)}</p>`:""}
+    <a class="btn btn-ghost btn-sm" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}">Directions</a>
+    ${s.mapUrl?`<div class="map"><b style="display:block;margin-top:12px">Parking map</b><img src="${esc(s.mapUrl)}" alt="Parking map of ${esc(s.name)}"></div>`:""}
+    <p class="muted" style="margin-top:10px">The guard can also check your car number or booking code on their FlatKhoj guard screen.</p>`;
+}
+async function changeCar(id){
+  if(!id) return; $("passErr").textContent="";
+  try{ await pk("use_car",{bookingId:passId,carId:Number(id)}); await loadMe(); await refreshPass(); }catch(e){ if(e.message!=="login") $("passErr").textContent=e.message; }
+}
+
+// ================= MY SPOT =================
+function showSpotHome(){ $("spotHome").classList.remove("hide"); $("spotMgr").classList.add("hide"); curSpotId=null; }
+async function loadSocList(){
+  if(SOCS.length) return fillSocSelect();
+  try{ SOCS=(await pk("societies",{},false)).societies; fillSocSelect(); }catch(e){}
+}
+function fillSocSelect(){ $("fsSoc").innerHTML='<option value="">Choose your society…</option>'+SOCS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(""); }
+function renderMySpots(){
+  const el=$("mySpots"); if(!el) return;
+  if(!getUser()){ el.innerHTML='<p class="muted">Log in with the mobile number your society allotted the spot to.</p><button class="btn btn-solid" style="margin-top:10px" onclick="showLogin(()=>tab(\'spot\'))">Log in</button>'; return; }
+  const ss=(ME&&ME.spots)||[];
+  if(!ss.length){ el.innerHTML='<p class="muted">No parking spot is allotted to this number in the societies on FlatKhoj Parking. If your family member holds the allotment, ask them to add your number.</p>'; return; }
+  el.innerHTML=ss.map(s=>`<div class="list-row">
+    <div class="grow"><b>Spot ${esc(s.code)}</b> · ${esc(s.society&&s.society.name)}<div class="muted">${s.role==="owner"?"Allotted to you":s.role==="member"?"Family member":"Allotted to your number"}${s.hint?" · "+esc(s.hint):""}</div></div>
+    ${s.role==="unclaimed"?`<button class="btn btn-solid btn-sm" onclick="claimSpot(${s.id},this)">Claim</button>`:`<button class="btn btn-solid btn-sm" onclick="openSpot(${s.id})">Manage</button>`}</div>`).join("");
+}
+async function claimSpot(id,btn){ busy(btn,true,""); try{ await pk("claim",{spotId:id}); await loadMe(); toast("The spot is yours. Now mark when it will be empty."); openSpot(id); }catch(e){ busy(btn,false); if(e.message!=="login") toast(e.message,6000); } }
+async function findMySpot(){
+  const err=$("fsErr"); err.textContent="";
+  const sid=Number($("fsSoc").value), code=$("fsCode").value.trim();
+  if(!sid||!code){ err.textContent="Choose your society and enter your spot number."; return; }
+  if(!getUser()) return showLogin(findMySpot);
+  try{
+    const d=await pk("find_spot",{societyId:sid,code});
+    if(!d.found){ err.textContent="We couldn't find that spot number in this society's list. Check the number, or contact support."; return; }
+    if(!d.mine){ err.innerHTML=`Spot ${esc(d.code)} is allotted to <b>${esc(d.allottedTo)}</b>. Please log in with that number to claim it, or ask them to add your number as family.`; return; }
+    if(d.claimed) openSpot(d.spotId); else await claimSpot(d.spotId,null);
+  }catch(e){ if(e.message!=="login") err.textContent=e.message; }
+}
+async function openSpot(id){
+  curSpotId=id; $("spotHome").classList.add("hide"); const el=$("spotMgr"); el.classList.remove("hide");
+  el.innerHTML='<div class="card"><span class="spin"></span></div>'; window.scrollTo(0,0);
+  let d; try{ d=await pk("spot",{spotId:id}); }catch(e){ if(e.message!=="login") el.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><button class="btn btn-ghost btn-sm" onclick="showSpotHome()">← Back</button></div>`; return; }
+  const s=d.spot, owner=s.role==="owner";
+  const vacHtml=d.vacancies.length?d.vacancies.map(v=>`<div class="list-row"><div class="grow">${vacText(v)}${v.by?`<div class="muted">Added by ${esc(String(v.by).slice(0,2))}•••••${esc(String(v.by).slice(7))}</div>`:""}</div>
+      <div style="text-align:right">${v.kind==="weekly"?`<button class="btn btn-ghost btn-sm" onclick="skipDate(${v.id})">Skip a day</button> `:""}<button class="btn btn-red btn-sm" onclick="removeVac(${v.id})">Remove</button></div></div>`).join(""):'<p class="muted">Not marked vacant yet.</p>';
+  el.innerHTML=`
+  <div class="card">
+    <div class="row"><button class="btn btn-ghost btn-sm" onclick="showSpotHome()">← Back</button></div>
+    <h2 style="margin-top:10px">Spot ${esc(s.code)}</h2>
+    <p class="muted">${esc(s.society&&s.society.name)}${s.hint?" · "+esc(s.hint):""}${owner?"":" · You were added as family"}</p>
+  </div>
+  <div class="card">
+    <h3>When is it empty?</h3>
+    <div id="vacList">${vacHtml}</div>
+    <div class="seg" style="margin-top:14px"><button id="vkOnce" class="on" onclick="vacKind('once')">One time</button><button id="vkWeek" onclick="vacKind('weekly')">Every week</button></div>
+    <div id="vfOnce">
+      <div class="row"><div class="grow"><label class="f" for="voFrom">From</label><input type="datetime-local" id="voFrom"></div><div class="grow"><label class="f" for="voTo">Till</label><input type="datetime-local" id="voTo"></div></div>
+    </div>
+    <div id="vfWeek" class="hide">
+      <label class="f">Days</label>
+      <div class="days" id="vwDays">${[1,2,3,4,5,6,0].map(d=>`<button class="chip ${d>=1&&d<=5?"on":""}" data-d="${d}" onclick="this.classList.toggle('on')">${DAYS[d]}</button>`).join("")}</div>
+      <div class="row"><div class="grow"><label class="f" for="vwFrom">From</label><input type="time" id="vwFrom" value="09:00"></div><div class="grow"><label class="f" for="vwTo">Till</label><input type="time" id="vwTo" value="19:00"></div></div>
+      <p class="muted" style="margin-top:4px">If "Till" is earlier than "From", it runs into the next morning (e.g. 10 PM to 7 AM). Use the same time for both to mean the whole day.</p>
+      <div class="row"><div class="grow"><label class="f" for="vwStart">Starting</label><input type="date" id="vwStart"></div><div class="grow"><label class="f" for="vwUntil">Until (optional)</label><input type="date" id="vwUntil"></div></div>
+    </div>
+    <button class="btn btn-solid btn-block" style="margin-top:12px" id="vacSave" onclick="saveVac()">Mark as vacant</button>
+    <div class="err" id="vacErr"></div>
+  </div>
+  <div class="card"><h3>Upcoming bookings</h3>${d.bookings.length?d.bookings.map(b=>`<div class="list-row"><div class="grow">${esc(fWhen(b.from,b.to))}<div class="muted">${esc(b.car||"")}${b.in?" · parked":""}${b.out?" · left":""}</div></div>${b.earn!=null?`<b>${rs(b.earn)}</b>`:""}</div>`).join(""):'<p class="muted">No bookings yet.</p>'}</div>
+  ${owner?`<div class="card"><h3>Family numbers</h3><p class="muted">These numbers can also mark this spot vacant. The money always comes to you.</p>
+    <div id="famList">${d.members.length?d.members.map(m=>`<div class="list-row"><div class="grow"><b>+91 ${esc(m.phone)}</b> <span class="muted">${esc(m.name||"")}</span></div><button class="btn btn-red btn-sm" onclick="famRemove('${esc(m.phone)}')">Remove</button></div>`).join(""):'<p class="muted">None added.</p>'}</div>
+    <div class="row" style="margin-top:10px"><input type="tel" id="famPhone" class="grow" inputmode="numeric" maxlength="10" placeholder="Mobile number"><input type="text" id="famName" class="grow" placeholder="Name (optional)"></div>
+    <button class="btn btn-ghost btn-block" style="margin-top:8px" onclick="famAdd()">Add family number</button><div class="err" id="famErr"></div></div>
+  <div class="card" id="walletCard"><h3>Wallet</h3><p class="muted"><span class="spin"></span></p></div>`:""}`;
+  const today=new Date(); $("vwStart").value=localInput(today).slice(0,10);
+  const a=new Date(); a.setMinutes(a.getMinutes()<30?30:60,0,0); $("voFrom").value=localInput(a); $("voTo").value=localInput(new Date(a.getTime()+8*3600e3));
+  if(owner) loadWallet();
+}
+let _vk="once";
+function vacKind(k){ _vk=k; $("vkOnce").classList.toggle("on",k==="once"); $("vkWeek").classList.toggle("on",k==="weekly"); $("vfOnce").classList.toggle("hide",k!=="once"); $("vfWeek").classList.toggle("hide",k!=="weekly"); }
+function vacText(v){
+  if(v.kind==="once") return `<b>${esc(fWhen(v.from,v.to))}</b>`;
+  const ds=(v.weekdays||[]).slice().sort((a,b)=>((a+6)%7)-((b+6)%7));
+  const days=ds.length===7?"Every day":ds.join(",")==="1,2,3,4,5"?"Mon–Fri":ds.map(d=>DAYS[d]).join(", ");
+  const span=v.startMin===v.endMin%1440?"all day":`${minToTime(v.startMin)} – ${minToTime(v.endMin)}${v.endMin<=v.startMin?" (next day)":""}`;
+  const skip=(v.skip||[]).filter(d=>d>=localInput(new Date()).slice(0,10));
+  return `<b>${days}, ${span}</b><div class="muted">From ${esc(v.fromDate)}${v.untilDate?" until "+esc(v.untilDate):""}${skip.length?" · skipping "+skip.map(esc).join(", "):""}</div>`;
+}
+async function saveVac(){
+  const err=$("vacErr"); err.textContent=""; const btn=$("vacSave");
+  let body={spotId:curSpotId,kind:_vk};
+  if(_vk==="once"){
+    const a=new Date($("voFrom").value), b=new Date($("voTo").value);
+    if(isNaN(a)||isNaN(b)){ err.textContent="Choose both times."; return; }
+    if(b<=a){ err.textContent="The end time must be after the start time."; return; }
+    body.from=a.toISOString(); body.to=b.toISOString();
+  } else {
+    body.weekdays=[...document.querySelectorAll("#vwDays .chip.on")].map(x=>Number(x.dataset.d));
+    if(!body.weekdays.length){ err.textContent="Choose at least one day."; return; }
+    body.startMin=timeToMin($("vwFrom").value); body.endMin=timeToMin($("vwTo").value);
+    if(body.endMin===body.startMin) body.endMin=body.startMin;   // the whole day
+    body.fromDate=$("vwStart").value; body.untilDate=$("vwUntil").value||null;
+  }
+  busy(btn,true,"Saving…");
+  try{ await pk("vac_add",body); toast("Saved. People can now book your spot for these times."); openSpot(curSpotId); }
+  catch(e){ if(e.message!=="login") err.textContent=e.message; }
+  finally{ busy(btn,false); }
+}
+async function removeVac(id){
+  try{ const d=await pk("vac_remove",{vacId:id}); toast(d.keptBookings?`Removed. ${d.keptBookings} booking(s) already paid for stay booked.`:"Removed.",5000); openSpot(curSpotId); }catch(e){ if(e.message!=="login") toast(e.message); }
+}
+function skipDate(id){
+  $("bookSheet").innerHTML=`<h2>Skip a day</h2><p class="muted">The spot won't be offered on this date. Bookings already paid for stay booked.</p>
+    <label class="f" for="skipD">Date</label><input type="date" id="skipD" value="${localInput(new Date()).slice(0,10)}">
+    <button class="btn btn-solid btn-block" style="margin-top:12px" onclick="doSkip(${id})">Skip this day</button><div class="err" id="skipErr"></div>`;
+  openSheet("bookSheet");
+}
+async function doSkip(id){ try{ await pk("vac_skip",{vacId:id,date:$("skipD").value}); closeSheets(); toast("Skipped."); openSpot(curSpotId); }catch(e){ if(e.message!=="login") $("skipErr").textContent=e.message; } }
+async function famAdd(){
+  const err=$("famErr"); err.textContent="";
+  try{ await pk("member_add",{spotId:curSpotId,phone:$("famPhone").value,name:$("famName").value}); toast("Added. They can log in with their own number and mark this spot vacant."); openSpot(curSpotId); }
+  catch(e){ if(e.message!=="login") err.textContent=e.message; }
+}
+async function famRemove(p){ try{ await pk("member_remove",{spotId:curSpotId,phone:p}); openSpot(curSpotId); }catch(e){ if(e.message!=="login") toast(e.message); } }
+
+// ---------- wallet ----------
+async function loadWallet(){
+  const el=$("walletCard"); if(!el) return;
+  let w; try{ w=await pk("wallet"); }catch(e){ if(e.message!=="login") el.innerHTML=`<h3>Wallet</h3><p class="err">${esc(e.message)}</p>`; return; }
+  const t=w.totals, lbl={upcoming:["b-pri","Upcoming"],waiting:["b-amber","Waiting for Cashfree"],nextPayout:["b-green","Next Monday"],due:["b-green","Being paid"],paid:["b-grey","Paid"]};
+  el.innerHTML=`<h3>Wallet</h3>
+    <p class="muted">You get ${Math.round(w.share*100)}% of every booking of your spot. Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
+    <div class="tot" style="margin-top:10px">
+      <div><b>${rs(t.earned)}</b><span>Total earned</span></div>
+      <div><b>${rs(t.paid)}</b><span>Paid to you so far</span></div>
+      <div><b>${rs(t.nextPayout+t.due)}</b><span>To be paid Monday ${esc(w.nextMonday)}</span></div>
+      <div><b>${rs(t.waiting)}</b><span>Waiting for Cashfree's transfer</span></div>
+      <div><b>${rs(t.upcoming)}</b><span>Bookings not finished yet</span></div>
+    </div>
+    <label class="f" for="upiIn">Your UPI ID for payouts</label>
+    <div class="row"><input type="text" id="upiIn" class="grow" placeholder="name@okicici" value="${esc(w.upi)}"><button class="btn btn-solid" onclick="saveUpi()">Save</button></div>
+    ${w.upi?"":'<p class="err">Add your UPI ID so we can pay you.</p>'}<div class="err" id="upiErr"></div>
+    ${w.payouts.length?`<h3 style="margin-top:14px">Payouts</h3>`+w.payouts.map(p=>`<div class="list-row"><div class="grow"><b>${rs(p.amount)}</b> · ${p.bookings} booking${p.bookings>1?"s":""}<div class="muted">Week ending ${esc(p.week)}${p.utr?" · Ref "+esc(p.utr):""}</div></div><span class="badge ${p.status==="paid"?"b-grey":"b-green"}">${p.status==="paid"?"Paid":"Due"}</span></div>`).join(""):""}
+    ${w.rows.length?`<h3 style="margin-top:14px">Bookings</h3>`+w.rows.map(r=>`<div class="list-row"><div class="grow">${esc(fWhen(r.from,r.to))} · Spot ${esc(r.spot)}<div class="muted">${esc(r.note)}</div></div><div style="text-align:right"><b>${rs(r.amount)}</b><div><span class="badge ${lbl[r.state][0]}">${lbl[r.state][1]}</span></div></div></div>`).join(""):'<p class="muted" style="margin-top:10px">No earnings yet.</p>'}`;
+}
+async function saveUpi(){ const err=$("upiErr"); err.textContent=""; try{ await pk("payout_info",{upi:$("upiIn").value}); toast("UPI ID saved."); loadWallet(); }catch(e){ if(e.message!=="login") err.textContent=e.message; } }
+
+// ================= GUARD =================
+function guardSoc(){ return Number($("gSoc").value) || (ME&&ME.guardOf&&ME.guardOf[0]&&ME.guardOf[0].id); }
+async function guardLoad(){
+  if(!ME||!ME.guardOf||!ME.guardOf.length) return;
+  const sel=$("gSoc");
+  if(!sel.options.length){ sel.innerHTML=ME.guardOf.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join(""); sel.classList.toggle("hide",ME.guardOf.length<2); }
+  $("gTitle").textContent="Gate check · "+(ME.guardOf.find(g=>g.id===guardSoc())||{}).name;
+  $("gList").innerHTML='<p class="muted"><span class="spin"></span></p>';
+  try{
+    const d=await pk("guard_today",{societyId:guardSoc()});
+    $("gList").innerHTML=d.bookings.length?d.bookings.map(guardRow).join(""):'<p class="muted">No bookings for today.</p>';
+    $("gMap").innerHTML=d.society.mapUrl?`<b style="display:block;margin-top:12px">Parking map</b><img src="${esc(d.society.mapUrl)}" alt="Parking map">`:"";
+  }catch(e){ if(e.message!=="login") $("gList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+function guardRow(b){
+  return `<div class="list-row"><div class="grow"><b style="font-family:ui-monospace,Menlo,monospace">${esc(b.car||"?")}</b> → Spot <b>${esc(b.spot)}</b>${b.hint?` <span class="muted">(${esc(b.hint)})</span>`:""}
+    <div class="muted">${esc(fWhen(b.from,b.to))} · ${esc(b.code)} · <a href="tel:+91${esc(b.phone)}">Call</a></div></div>
+    <div style="text-align:right">${b.exitedAt?'<span class="badge b-grey">Left</span>':b.enteredAt?`<span class="badge b-green">Inside</span><div><button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="guardMark(${b.id},'out')">Car left</button></div>`:b.valid?`<button class="btn btn-solid btn-sm" onclick="guardMark(${b.id},'in')">Let in</button>`:'<span class="badge b-amber">Not its time</span>'}</div></div>`;
+}
+async function guardCheck(){
+  const v=$("gIn").value.trim(), el=$("gRes"); if(!v) return;
+  el.innerHTML='<p class="muted" style="margin-top:10px"><span class="spin"></span></p>';
+  try{
+    const d=await pk("guard_check",{societyId:guardSoc(),car:v});
+    const ok=d.bookings.filter(b=>b.valid);
+    if(ok.length){ const b=ok[0];
+      el.innerHTML=`<div class="gres ok"><div style="font-weight:800;font-size:20px">✓ PAID — LET IN</div><div class="car">${esc(b.car)}</div>
+        <div>Spot <b>${esc(b.spot)}</b>${b.hint?" · "+esc(b.hint):""}</div><div>${esc(fWhen(b.from,b.to))}</div>
+        ${b.enteredAt?`<div style="margin-top:6px">Already let in at ${esc(fTime(b.enteredAt))}</div>`:`<button class="btn btn-block" style="margin-top:10px;background:#fff;color:#15803d" onclick="guardMark(${b.id},'in')">Mark as let in</button>`}</div>`;
+    } else if(d.bookings.length){ const b=d.bookings[0];
+      el.innerHTML=`<div class="gres no"><div style="font-weight:800;font-size:20px">✗ NOT NOW</div><div class="car">${esc(b.car)}</div><div>Booked for ${esc(fWhen(b.from,b.to))} only.</div></div>`;
+    } else el.innerHTML=`<div class="gres no"><div style="font-weight:800;font-size:20px">✗ NO PAID BOOKING</div><div class="car">${esc(v.toUpperCase())}</div><div>Don't let this car in for FlatKhoj Parking.</div></div>`;
+  }catch(e){ if(e.message!=="login") el.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+async function guardMark(id,what){ try{ await pk("guard_mark",{societyId:guardSoc(),bookingId:id,what}); toast(what==="in"?"Marked as let in.":"Marked as left."); $("gRes").innerHTML=""; guardLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
+
+// ================= ADMIN =================
+let ADM=null;
+async function admLoad(){
+  if(!ME||!ME.admin) return;
+  $("admSummary").innerHTML='<span class="spin"></span>';
+  try{ ADM=await pk("adm_overview"); }catch(e){ if(e.message!=="login") $("admSummary").innerHTML=`<p class="err">${esc(e.message)}</p>`; return; }
+  const totSpots=ADM.societies.reduce((a,s)=>a+s.spots,0), claimed=ADM.societies.reduce((a,s)=>a+s.claimed,0);
+  $("admSummary").textContent=`${ADM.societies.length} societies · ${totSpots} spots (${claimed} claimed) · ${ADM.unsettled} paid bookings waiting for Cashfree's transfer`;
+  $("admPayouts").innerHTML=ADM.payoutsDue.length?ADM.payoutsDue.map(p=>`<div class="list-row"><div class="grow"><b>${rs(p.amount)}</b> to +91 ${esc(p.phone)} · ${p.bookings} booking(s)<div class="muted">Week ending ${esc(p.week)} · UPI: ${p.upi?`<b>${esc(p.upi)}</b>`:'<span style="color:var(--red)">not added yet</span>'}</div>
+      <div class="row" style="margin-top:6px"><input type="text" id="utr${p.id}" class="grow" placeholder="UPI reference no."><button class="btn btn-solid btn-sm" onclick="admPaid(${p.id})">Mark paid</button></div></div></div>`).join(""):'<p class="muted">Nothing to pay right now.</p>';
+  $("admRefCard").classList.toggle("hide",!ADM.refunds.length);
+  $("admRefunds").innerHTML=ADM.refunds.map(r=>`<div class="list-row"><div class="grow"><b>${rs(r.amount)}</b> · +91 ${esc(r.phone)}<div class="muted">Order ${esc(r.order_id)}</div></div><button class="btn btn-ghost btn-sm" onclick="admRefunded(${r.id})">Refunded</button></div>`).join("");
+  $("admSocs").innerHTML=ADM.societies.length?ADM.societies.map(s=>`<div class="list-row"><div class="grow"><b>${esc(s.name)}</b> ${s.active?"":'<span class="badge b-grey">Hidden</span>'}<div class="muted">${s.spots} spots · ${s.claimed} claimed · ${rs(s.rate)}/hour · ${s.guards.length} guard(s)</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="admEdit(${s.id})">Open</button></div>`).join(""):'<p class="muted">No societies yet. Add the first one.</p>';
+  $("admRecent").innerHTML=ADM.recent.length?`<table class="t"><tr><th>When</th><th>Society</th><th>Car</th><th>₹</th><th>Status</th></tr>${ADM.recent.map(b=>`<tr><td>${esc(fWhen(b.starts_at,b.ends_at))}</td><td>${esc(b.society)}</td><td>${esc(b.car_number)}</td><td>${rs(b.amount)}</td><td>${esc(b.status==="paid"?(b.settled?"paid · received":"paid · awaiting Cashfree"):b.status)}</td></tr>`).join("")}</table>`:'<p class="muted">No bookings yet.</p>';
+}
+async function admPaid(id){ try{ await pk("adm_payout_paid",{payoutId:id,utr:$("utr"+id).value}); toast("Marked as paid."); admLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
+async function admRefunded(id){ try{ await pk("adm_refunded",{bookingId:id}); admLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
+async function admRun(payoutsNow){ $("admRunMsg").textContent="Working…"; try{ const d=await pk("adm_run",{payoutsNow}); $("admRunMsg").textContent=`Checked ${d.checked} payment(s) with Cashfree${d.weekEnding?` · ${d.payouts} payout(s) made for the week ending ${d.weekEnding}`:""}.`; admLoad(); }catch(e){ $("admRunMsg").textContent=""; if(e.message!=="login") toast(e.message); } }
+function parseLatLng(v){
+  v=String(v||"");
+  let m=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||v.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i)||v.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||v.match(/^\s*(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)\s*$/);
+  return m?{lat:Number(m[1]),lng:Number(m[2])}:null;
+}
+function admEdit(id){
+  const s=id?ADM.societies.find(x=>x.id===id):{name:"",address:"",city:"Mumbai",lat:"",lng:"",rate:30,notes:"",active:true,guards:[]};
+  const f=$("admForm"); f.classList.remove("hide");
+  f.innerHTML=`<div class="row"><h3 class="grow">${id?esc(s.name):"Add a society"}</h3><button class="btn btn-ghost btn-sm" onclick="$('admForm').classList.add('hide')">Close</button></div>
+    <label class="f" for="asName">Society name</label><input type="text" id="asName" value="${esc(s.name)}">
+    <label class="f" for="asAddr">Address</label><input type="text" id="asAddr" value="${esc(s.address||"")}">
+    <label class="f" for="asLoc">Location: paste the Google Maps link, or "lat, lng"</label><input type="text" id="asLoc" value="${s.lat!==""?esc(s.lat+", "+s.lng):""}" placeholder="https://www.google.com/maps/place/…/@19.12,72.90,17z">
+    <p class="muted">Short links (maps.app.goo.gl) don't include the location. Open the link first and copy the long address from the browser, or long-press the spot in Google Maps and copy the numbers.</p>
+    <div class="row"><div class="grow"><label class="f" for="asRate">Price per hour (₹)</label><input type="number" id="asRate" min="1" value="${esc(s.rate)}"></div>
+      <div class="grow"><label class="f" for="asCity">City</label><input type="text" id="asCity" value="${esc(s.city||"Mumbai")}"></div></div>
+    <label class="f" for="asNotes">Note for people who booked (gate, entry rules)</label><input type="text" id="asNotes" value="${esc(s.notes||"")}" placeholder="e.g. Enter from Gate 2, show the pass to the guard">
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="asActive" ${s.active?"checked":""}> Show this society to people looking for parking</label>
+    <button class="btn btn-solid btn-block" style="margin-top:12px" onclick="admSave(${id||0})">Save society</button><div class="err" id="asErr"></div>
+    ${id?`
+    <h3 style="margin-top:18px">Parking map</h3>
+    ${s.map_url?`<div class="map"><img src="${esc(s.map_url)}" alt="map"></div>`:'<p class="muted">No map yet.</p>'}
+    <input type="file" id="asMap" accept="image/png,image/jpeg,image/webp" style="margin-top:8px"><button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="admMap(${id})">Upload map</button><div class="err" id="asMapErr"></div>
+    <h3 style="margin-top:18px">Spots: the society's allotment list</h3>
+    <p class="muted">One spot per line: <b>spot number, mobile number, name, where it is</b> (name and location are optional). You can paste straight from Excel. Lines already there are updated. A spot that moves to a new number loses its old claim, family numbers and vacancies.</p>
+    <textarea id="asSpots" placeholder="B1-01, 9876543210, Mehta, Basement 1 near lift A&#10;B1-02, 9123456780, Shah, Basement 1"></textarea>
+    <button class="btn btn-solid btn-sm" style="margin-top:8px" onclick="admImport(${id})">Import spots</button><div class="err" id="asImpErr"></div><div class="okmsg" id="asImpOk"></div>
+    <div id="asSpotList" class="scrollx" style="margin-top:10px"></div>
+    <h3 style="margin-top:18px">Guards</h3>
+    <div>${s.guards.length?s.guards.map(g=>`<div class="list-row"><div class="grow">+91 ${esc(g.phone)} <span class="muted">${esc(g.name||"")}</span></div><button class="btn btn-red btn-sm" onclick="admGuard(${id},'${esc(g.phone)}',true)">Remove</button></div>`).join(""):'<p class="muted">No guards yet. A guard logs in with their own number and gets the Guard screen.</p>'}</div>
+    <div class="row" style="margin-top:8px"><input type="tel" id="agPhone" class="grow" maxlength="10" inputmode="numeric" placeholder="Guard's mobile"><input type="text" id="agName" class="grow" placeholder="Name"></div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="admGuard(${id},null,false)">Add guard</button><div class="err" id="agErr"></div>`:""}`;
+  f.scrollIntoView({behavior:"smooth"});
+  if(id) admSpots(id);
+}
+async function admSave(id){
+  const err=$("asErr"); err.textContent="";
+  const ll=parseLatLng($("asLoc").value);
+  if(!ll){ err.textContent="Couldn't read the location. Paste the long Google Maps link or \"lat, lng\"."; return; }
+  try{
+    const d=await pk("adm_society_save",{id:id||undefined,name:$("asName").value,address:$("asAddr").value,city:$("asCity").value,lat:ll.lat,lng:ll.lng,rate:Number($("asRate").value),notes:$("asNotes").value,active:$("asActive").checked});
+    SOCS=[]; await admLoad(); admEdit(d.id); toast("Saved.");
+  }catch(e){ if(e.message!=="login") err.textContent=e.message; }
+}
+async function admSpots(id){
+  try{
+    const d=await pk("adm_spots",{societyId:id});
+    $("asSpotList").innerHTML=d.spots.length?`<table class="t"><tr><th>Spot</th><th>Allotted to</th><th>Claimed</th><th>Family</th><th></th></tr>${d.spots.map(s=>`<tr><td><b>${esc(s.code)}</b><div class="muted">${esc(s.location_hint||"")}</div></td><td>${esc(s.allotted_phone)}<div class="muted">${esc(s.allotted_name||"")}</div></td><td>${s.claimed?"Yes":"—"}</td><td>${s.family||""}</td><td><button class="btn btn-ghost btn-sm" onclick="admSpotActive(${id},${s.id},${!s.active})">${s.active?"Hide":"Show"}</button></td></tr>`).join("")}</table>`:'<p class="muted">No spots imported yet.</p>';
+  }catch(e){}
+}
+async function admSpotActive(sid,id,active){ try{ await pk("adm_spot_active",{spotId:id,active}); admSpots(sid); }catch(e){ toast(e.message); } }
+async function admImport(id){
+  const err=$("asImpErr"), okm=$("asImpOk"); err.textContent=""; okm.textContent="";
+  const rows=$("asSpots").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{ const p=l.split(/\t|,/).map(x=>x.trim()); return {code:p[0],phone:p[1],name:p[2],hint:p.slice(3).join(", ")}; })
+    .filter(r=>!/^spot/i.test(r.code||""));   // a header line
+  if(!rows.length){ err.textContent="Paste the spot list first."; return; }
+  try{
+    const d=await pk("adm_spots_import",{societyId:id,rows});
+    okm.textContent=`${d.added} added, ${d.updated} updated${d.reassigned?`, ${d.reassigned} moved to a new number`:""}.`;
+    if(d.bad.length) err.textContent="Skipped (bad spot number or mobile): "+d.bad.slice(0,20).join("; ")+(d.bad.length>20?"…":"");
+    $("asSpots").value=""; admSpots(id); admLoad();
+  }catch(e){ if(e.message!=="login") err.textContent=e.message; }
+}
+async function admGuard(id,phone,remove){
+  const err=$("agErr"); if(err) err.textContent="";
+  try{ await pk(remove?"adm_guard_remove":"adm_guard_add",{societyId:id,phone:phone||$("agPhone").value,name:remove?"":$("agName").value}); await admLoad(); admEdit(id); }
+  catch(e){ if(e.message!=="login"&&err) err.textContent=e.message; }
+}
+function shrinkImage(file){
+  return new Promise((ok,bad)=>{
+    const img=new Image(), url=URL.createObjectURL(file);
+    img.onload=()=>{ const max=2200, k=Math.min(1,max/Math.max(img.width,img.height)), c=document.createElement("canvas");
+      c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg",0.85)); };
+    img.onerror=()=>bad(new Error("Couldn't read that picture.")); img.src=url;
+  });
+}
+async function admMap(id){
+  const f=$("asMap").files[0], err=$("asMapErr"); err.textContent="";
+  if(!f){ err.textContent="Choose a picture first."; return; }
+  try{ const dataUrl=await shrinkImage(f); await pk("adm_map_upload",{societyId:id,dataUrl}); toast("Map uploaded."); await admLoad(); admEdit(id); }
+  catch(e){ if(e.message!=="login") err.textContent=e.message; }
+}
+
+// ================= start =================
+(async function start(){
+  defaultTimes(); renderDurChips(); renderAcct();
+  const q=new URLSearchParams(location.search), order=q.get("pk_order");
+  await loadMe();
+  if(order) return afterPayment(order);
+  const h=(location.hash||"").slice(1);
+  if(["book","spot","guard","admin"].includes(h)) tab(h);
+  else if(ME && ME.guardOf && ME.guardOf.length && !(ME.bookings||[]).length) tab("guard");
+})();
+window.addEventListener("pageshow",e=>{ if(e.persisted){ const b=$("bkPay"); if(b) busy(b,false); } });
+</script>
+</body>
+</html>
