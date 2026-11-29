@@ -240,7 +240,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK04</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK05</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -523,10 +523,10 @@ async function openSociety(id){
         <div class="row"><div class="grow"><span class="code">Spot ${esc(s.code)}</span> ${i===0?'<span class="badge b-pri">Best match</span>':""}
           ${s.hint?`<div class="muted">${esc(s.hint)}</div>`:""}</div>
           <button class="btn btn-solid btn-sm" onclick="startBook(${k})">Book ${rs(d.price)}</button></div>
-        <div class="muted" style="margin-top:6px">Free ${fWhen(s.freeFrom,s.freeTo)} (${fHours(s.freeHours)})</div>
+        <div class="muted" style="margin-top:6px">Free from ${esc(fTime(s.freeFrom))} till ${esc(fDay(s.freeTo)===fDay(s.freeFrom)?fTime(s.freeTo):fDay(s.freeTo)+" "+fTime(s.freeTo))} (${fHours(s.freeHours)})</div>
       </div>`; }).join("");
     } else html+='<p style="margin-top:10px">No spot is free for exactly this time.</p>';
-    // (owner, PK04) close options: a bit later / earlier, or only part of the time
+    // (owner, PK04/05) close options: starts a bit later, ends early, or only part of the time (never earlier than asked)
     if(d.close && d.close.length){
       html+=`<h3 style="margin-top:16px">${d.spots.length?"Other close options":"Close options"}</h3>`+d.close.map(c=>{ const k=_opts.push({spotId:c.id,code:c.code,from:c.from,to:c.to,price:c.price})-1; return `
       <div class="spot alt">
@@ -544,7 +544,6 @@ async function openSociety(id){
 function altWhy(c,t){
   const lateBy=Date.parse(c.from)-Date.parse(t.from), shortBy=Date.parse(t.to)-Date.parse(c.to);
   if(c.kind==="later") return `Starts ${durText(lateBy)} later than you asked`;
-  if(c.kind==="earlier") return `Starts ${durText(-lateBy)} earlier than you asked, so it ends earlier too`;
   if(c.kind==="ends_early") return `Free only till ${fTime(c.to)} (${durText(shortBy)} before you need)`;
   const parts=[]; if(lateBy>0) parts.push(`starts ${durText(lateBy)} later`); if(shortBy>0) parts.push(`ends ${durText(shortBy)} earlier`);
   return "Part of your time: "+parts.join(", ");
