@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- FlatKhoj Parking (2026-11-29, owner) -- flatkhoj.com/Parking
-     Residents mark their society parking spot vacant; people without a spot book and pay for it; the guard lets the car in
-     on the green pass. Everything is served by the "parking" Supabase Edge Function (this page never reads a table
+     Residents mark their society parking spot vacant; people without a spot book and pay for it; the guard may ask to
+     see the green pass. Everything is served by the "parking" Supabase Edge Function (this page never reads a table
      directly, so allotted numbers never reach a stranger's browser). Same OTP login as the rest of FlatKhoj. -->
 <html lang="en">
 <head>
@@ -128,6 +128,11 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 .scrollx{overflow-x:auto}
 .foot{text-align:center;color:var(--ink3);font-size:12px;padding:16px 0 8px}
 .hide{display:none!important}
+.ad{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;background:var(--pri-bg);color:var(--pri2);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-weight:700}
+.ad b{font-size:26px;font-weight:800}
+.ad span{flex-basis:100%;font-size:13px;font-weight:600}
+.pricebox{margin-top:10px;font-size:14px;color:var(--ink2)}
+.pricebox b{color:var(--ink);font-size:16px}
 </style>
 </head>
 <body>
@@ -142,12 +147,14 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view on" id="v-find">
   <div class="card">
     <h2>Park inside a society near you</h2>
+    <div class="ad"><b>₹15</b>/hour<span>First hour ₹40, then just ₹15 an hour</span></div>
     <p class="muted">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
     <div class="row" style="margin-top:6px">
       <div class="grow"><label class="f" for="fFrom">From</label><input type="datetime-local" id="fFrom" onchange="timesChanged()"></div>
-      <div class="grow"><label class="f" for="fTo">Till</label><input type="datetime-local" id="fTo" onchange="timesChanged()"></div>
+      <div style="width:120px"><label class="f" for="fHours">Hours</label><select id="fHours" onchange="timesChanged()"></select></div>
     </div>
     <div class="chips" id="durChips"></div>
+    <div class="pricebox" id="priceBox"></div>
     <div class="err" id="timeErr"></div>
     <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Find societies near me</button>
   </div>
@@ -171,7 +178,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   </div>
   <div class="card">
     <h2>My cars</h2>
-    <p class="muted">The guard checks the car number on your pass. A car number can be registered to only one phone number.</p>
+    <p class="muted">Your pass shows the car number. A car number can be registered to only one phone number.</p>
     <div id="carList" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px">
       <input type="text" id="carIn" placeholder="Car number, e.g. MH02AB1234" autocapitalize="characters" class="grow">
@@ -201,24 +208,6 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div id="spotMgr" class="hide"></div>
 </section>
 
-<!-- ================= GUARD ================= -->
-<section class="view" id="v-guard">
-  <div class="card">
-    <div class="row"><h2 class="grow" id="gTitle">Gate check</h2><select id="gSoc" class="hide" style="width:auto" onchange="guardLoad()"></select></div>
-    <p class="muted">Type the car number (or the booking code on the pass) to check that the parking is paid for.</p>
-    <div class="row" style="margin-top:10px">
-      <input type="text" id="gIn" placeholder="MH02AB1234" autocapitalize="characters" class="grow" onkeydown="if(event.key==='Enter')guardCheck()">
-      <button class="btn btn-solid" onclick="guardCheck()">Check</button>
-    </div>
-    <div id="gRes"></div>
-  </div>
-  <div class="card">
-    <div class="row"><h3 class="grow">Today's bookings</h3><button class="btn btn-ghost btn-sm" onclick="guardLoad()">Refresh</button></div>
-    <div id="gList"></div>
-    <div class="map" id="gMap"></div>
-  </div>
-</section>
-
 <!-- ================= ADMIN (FlatKhoj owner) ================= -->
 <section class="view" id="v-admin">
   <div class="card">
@@ -242,14 +231,13 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK01</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK02</div>
 </main>
 
 <nav class="tabs" id="tabs">
   <button class="on" data-v="find" onclick="tab('find')"><span class="i">🔎</span>Find</button>
   <button data-v="book" onclick="tab('book')"><span class="i">🎫</span>My bookings</button>
   <button data-v="spot" onclick="tab('spot')"><span class="i">🅿️</span>My spot</button>
-  <button data-v="guard" class="hide" onclick="tab('guard')"><span class="i">🛡️</span>Guard</button>
   <button data-v="admin" class="hide" onclick="tab('admin')"><span class="i">⚙️</span>Admin</button>
 </nav>
 
@@ -393,13 +381,11 @@ function tab(v){
   window.scrollTo(0,0);
   if(v==="book") renderBookings();
   if(v==="spot"){ showSpotHome(); loadSocList(); }
-  if(v==="guard") guardLoad();
   if(v==="admin") admLoad();
   try{ history.replaceState(null,"","#"+v); }catch(e){}
 }
 function renderAcct(){
   const u=getUser(); $("acctBtn").textContent=u ? "+91 "+String(u.phone).slice(0,5)+"…" : "Log in";
-  document.querySelector('#tabs [data-v="guard"]').classList.toggle("hide",!(ME && ME.guardOf && ME.guardOf.length));
   document.querySelector('#tabs [data-v="admin"]').classList.toggle("hide",!(ME && ME.admin));
 }
 async function loadMe(){
@@ -409,25 +395,35 @@ async function loadMe(){
 }
 
 // ================= FIND =================
+// (29-Nov, owner) "1 hour is 40 and then 15 for each extra hour ... even if someone is staying for 15 mins, they pay for
+// 1 hour. people can book in multiple of hours and see the rate. we show the rate as 15/- per hour to attract people"
+const FIRST_HOUR=40, EXTRA_HOUR=15, MAX_HOURS=72;
+const priceOf=h=>FIRST_HOUR+EXTRA_HOUR*(h-1);
 function defaultTimes(){
   const n=new Date(); n.setSeconds(0,0); n.setMinutes(n.getMinutes()<30?30:60);
-  $("fFrom").value=localInput(n); $("fTo").value=localInput(new Date(n.getTime()+3*3600e3));
-  $("fFrom").min=localInput(new Date(Date.now()-10*60e3));
+  $("fFrom").value=localInput(n); $("fFrom").min=localInput(new Date(Date.now()-10*60e3));
+  $("fHours").innerHTML=Array.from({length:MAX_HOURS},(_,i)=>i+1).map(h=>`<option value="${h}" ${h===3?"selected":""}>${h} hour${h>1?"s":""}</option>`).join("");
 }
 function renderDurChips(){
-  $("durChips").innerHTML=[2,4,6,10,24].map(h=>`<button class="chip" onclick="setDur(${h})">${h<24?h+" hours":"1 day"}</button>`).join("");
+  $("durChips").innerHTML=[1,2,4,6,8,12,24].map(h=>`<button class="chip" data-h="${h}" onclick="setDur(${h})">${h<24?h+" h":"1 day"}</button>`).join("");
+  showPrice();
 }
-function setDur(h){ const a=new Date($("fFrom").value); if(isNaN(a)) return; $("fTo").value=localInput(new Date(a.getTime()+h*3600e3)); timesChanged(); }
+function setDur(h){ $("fHours").value=String(h); timesChanged(); }
+function hoursChosen(){ return Math.min(MAX_HOURS,Math.max(1,parseInt($("fHours").value,10)||1)); }
+function showPrice(){
+  const h=hoursChosen(), a=new Date($("fFrom").value);
+  document.querySelectorAll("#durChips .chip").forEach(c=>c.classList.toggle("on",Number(c.dataset.h)===h));
+  $("priceBox").innerHTML=`<b>${rs(priceOf(h))}</b> for ${h} hour${h>1?"s":""}`+(isNaN(a)?"":` · till ${esc(fDay(new Date(a.getTime()+h*3600e3).toISOString()))} ${esc(fTime(new Date(a.getTime()+h*3600e3).toISOString()))}`)+
+    `<div class="muted">${h>1?`₹${FIRST_HOUR} first hour + ${h-1} × ₹${EXTRA_HOUR}`:`First hour ₹${FIRST_HOUR}. Each extra hour only ₹${EXTRA_HOUR}.`} Charged by the hour, even for a shorter stay.</div>`;
+}
 function getTimes(){
-  const a=new Date($("fFrom").value), b=new Date($("fTo").value);
-  if(isNaN(a)||isNaN(b)) throw new Error("Please choose the start and end time.");
-  if(b<=a) throw new Error("The end time must be after the start time.");
-  if(b-a<3600e3) throw new Error("Please book at least 1 hour.");
-  return {from:a.toISOString(), to:b.toISOString()};
+  const a=new Date($("fFrom").value), h=hoursChosen();
+  if(isNaN(a)) throw new Error("Please choose the start time.");
+  return {from:a.toISOString(), to:new Date(a.getTime()+h*3600e3).toISOString()};
 }
 let _lastLoc=null, _radius=500;
 function timesChanged(){
-  $("timeErr").textContent="";
+  $("timeErr").textContent=""; showPrice();
   try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
   if(curSoc) openSociety(curSoc); else if(_lastLoc) loadNear();
 }
@@ -473,7 +469,7 @@ async function openSociety(id){
   try{
     const d=await pk("spots",{societyId:id,...t},false);
     $("spotTitle").textContent=d.society.name;
-    $("spotSub").textContent=`${fWhen(t.from,t.to)} · ${rs(d.price)} (${rs(d.society.rate)}/hour)`;
+    $("spotSub").textContent=`${fWhen(t.from,t.to)} · ${d.hours} hour${d.hours>1?"s":""} · ${rs(d.price)}`;
     if(!d.spots.length){ $("spotList").innerHTML='<p style="margin-top:10px">No spot is free for this whole time. Try a shorter time, or another society.</p>'; return; }
     // (owner) the closest match first, so longer free windows stay for people who need them
     _spotView={price:d.price,codes:Object.fromEntries(d.spots.map(s=>[s.id,s.code]))};
@@ -501,7 +497,7 @@ function startBook(spotId){
     <label class="f">Which car?</label>
     <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
     <div class="row" style="margin-top:8px"><input type="text" id="bkCarIn" class="grow" placeholder="Add a car, e.g. MH02AB1234" autocapitalize="characters"><button class="btn btn-ghost" onclick="addCar('bkCarIn','bkErr',true)">Add</button></div>
-    <p class="muted" style="margin-top:12px">Pay now. Once it's paid, a green pass appears on your phone. Show it to the society guard at the gate. Unpaid bookings are released after 20 minutes.</p>
+    <p class="muted" style="margin-top:12px">Pay now. Once it's paid, a green pass appears on your phone. Show it to the society guard if they ask. Unpaid bookings are released after 20 minutes.</p>
     <button class="btn btn-solid btn-block" id="bkPay" style="margin-top:12px" onclick="payBook(${spotId})">Pay ${rs(price)}</button>
     <div class="err" id="bkErr"></div>`;
   openSheet("bookSheet");
@@ -609,7 +605,7 @@ async function refreshPass(){
     ${s.notes?`<p class="muted" style="margin-top:8px">${esc(s.notes)}</p>`:""}
     <a class="btn btn-ghost btn-sm" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}">Directions</a>
     ${s.mapUrl?`<div class="map"><b style="display:block;margin-top:12px">Parking map</b><img src="${esc(s.mapUrl)}" alt="Parking map of ${esc(s.name)}"></div>`:""}
-    <p class="muted" style="margin-top:10px">The guard can also check your car number or booking code on their FlatKhoj guard screen.</p>`;
+    <p class="muted" style="margin-top:10px">If the guard asks, show this pass. The guard can help you find your spot.</p>`;
 }
 async function changeCar(id){
   if(!id) return; $("passErr").textContent="";
@@ -627,9 +623,9 @@ function renderMySpots(){
   const el=$("mySpots"); if(!el) return;
   if(!getUser()){ el.innerHTML='<p class="muted">Log in with the mobile number your society allotted the spot to.</p><button class="btn btn-solid" style="margin-top:10px" onclick="showLogin(()=>tab(\'spot\'))">Log in</button>'; return; }
   const ss=(ME&&ME.spots)||[];
-  if(!ss.length){ el.innerHTML='<p class="muted">No parking spot is allotted to this number in the societies on FlatKhoj Parking. If your family member holds the allotment, ask them to add your number.</p>'; return; }
+  if(!ss.length){ el.innerHTML='<p class="muted">No parking spot is linked to this number yet. If the spot is allotted to someone else in your home, ask them to log in, claim it, and add your number as co-owner.</p>'; return; }
   el.innerHTML=ss.map(s=>`<div class="list-row">
-    <div class="grow"><b>Spot ${esc(s.code)}</b> · ${esc(s.society&&s.society.name)}<div class="muted">${s.role==="owner"?"Allotted to you":s.role==="member"?"Family member":"Allotted to your number"}${s.hint?" · "+esc(s.hint):""}</div></div>
+    <div class="grow"><b>Spot ${esc(s.code)}</b> · ${esc(s.society&&s.society.name)}<div class="muted">${s.role==="owner"?"Allotted to you":s.role==="member"?"You are a co-owner":"Allotted to your number"}${s.hint?" · "+esc(s.hint):""}</div></div>
     ${s.role==="unclaimed"?`<button class="btn btn-solid btn-sm" onclick="claimSpot(${s.id},this)">Claim</button>`:`<button class="btn btn-solid btn-sm" onclick="openSpot(${s.id})">Manage</button>`}</div>`).join("");
 }
 async function claimSpot(id,btn){ busy(btn,true,""); try{ await pk("claim",{spotId:id}); await loadMe(); toast("The spot is yours. Now mark when it will be empty."); openSpot(id); }catch(e){ busy(btn,false); if(e.message!=="login") toast(e.message,6000); } }
@@ -641,7 +637,10 @@ async function findMySpot(){
   try{
     const d=await pk("find_spot",{societyId:sid,code});
     if(!d.found){ err.textContent="We couldn't find that spot number in this society's list. Check the number, or contact support."; return; }
-    if(!d.mine){ err.innerHTML=`Spot ${esc(d.code)} is allotted to <b>${esc(d.allottedTo)}</b>. Please log in with that number to claim it, or ask them to add your number as family.`; return; }
+    // (29-Nov, owner) the allotted number claims the spot first, then adds this number as co-owner
+    if(!d.mine){ err.innerHTML=d.claimed
+      ? `Spot ${esc(d.code)} belongs to <b>${esc(d.allottedTo)}</b>. Ask them to add your number as a <b>co-owner</b> (My spot → Spot ${esc(d.code)} → Co-owners). Then you can mark it vacant and see its wallet.`
+      : `Spot ${esc(d.code)} is allotted to <b>${esc(d.allottedTo)}</b> and hasn't been claimed yet. Ask them to open flatkhoj.com/parking, log in with their number, <b>claim the spot</b>, and then add your number as a <b>co-owner</b>.`; return; }
     if(d.claimed) openSpot(d.spotId); else await claimSpot(d.spotId,null);
   }catch(e){ if(e.message!=="login") err.textContent=e.message; }
 }
@@ -656,7 +655,7 @@ async function openSpot(id){
   <div class="card">
     <div class="row"><button class="btn btn-ghost btn-sm" onclick="showSpotHome()">← Back</button></div>
     <h2 style="margin-top:10px">Spot ${esc(s.code)}</h2>
-    <p class="muted">${esc(s.society&&s.society.name)}${s.hint?" · "+esc(s.hint):""}${owner?"":" · You were added as family"}</p>
+    <p class="muted">${esc(s.society&&s.society.name)}${s.hint?" · "+esc(s.hint):""}${owner?"":" · You are a co-owner"}</p>
   </div>
   <div class="card">
     <h3>When is it empty?</h3>
@@ -676,14 +675,14 @@ async function openSpot(id){
     <div class="err" id="vacErr"></div>
   </div>
   <div class="card"><h3>Upcoming bookings</h3>${d.bookings.length?d.bookings.map(b=>`<div class="list-row"><div class="grow">${esc(fWhen(b.from,b.to))}<div class="muted">${esc(b.car||"")}${b.in?" · parked":""}${b.out?" · left":""}</div></div>${b.earn!=null?`<b>${rs(b.earn)}</b>`:""}</div>`).join(""):'<p class="muted">No bookings yet.</p>'}</div>
-  ${owner?`<div class="card"><h3>Family numbers</h3><p class="muted">These numbers can also mark this spot vacant. The money always comes to you.</p>
+  ${owner?`<div class="card"><h3>Co-owners</h3><p class="muted">Add your family members' numbers. They can mark this spot vacant and see the wallet. Payouts always go to your UPI ID.</p>
     <div id="famList">${d.members.length?d.members.map(m=>`<div class="list-row"><div class="grow"><b>+91 ${esc(m.phone)}</b> <span class="muted">${esc(m.name||"")}</span></div><button class="btn btn-red btn-sm" onclick="famRemove('${esc(m.phone)}')">Remove</button></div>`).join(""):'<p class="muted">None added.</p>'}</div>
     <div class="row" style="margin-top:10px"><input type="tel" id="famPhone" class="grow" inputmode="numeric" maxlength="10" placeholder="Mobile number"><input type="text" id="famName" class="grow" placeholder="Name (optional)"></div>
-    <button class="btn btn-ghost btn-block" style="margin-top:8px" onclick="famAdd()">Add family number</button><div class="err" id="famErr"></div></div>
-  <div class="card" id="walletCard"><h3>Wallet</h3><p class="muted"><span class="spin"></span></p></div>`:""}`;
+    <button class="btn btn-ghost btn-block" style="margin-top:8px" onclick="famAdd()">Add co-owner</button><div class="err" id="famErr"></div></div>`:""}
+  <div class="card" id="walletCard"><h3>Wallet</h3><p class="muted"><span class="spin"></span></p></div>`;
   const today=new Date(); $("vwStart").value=localInput(today).slice(0,10);
   const a=new Date(); a.setMinutes(a.getMinutes()<30?30:60,0,0); $("voFrom").value=localInput(a); $("voTo").value=localInput(new Date(a.getTime()+8*3600e3));
-  if(owner) loadWallet();
+  loadWallet();   // (29-Nov, owner) every co-owner sees the wallet too
 }
 let _vk="once";
 function vacKind(k){ _vk=k; $("vkOnce").classList.toggle("on",k==="once"); $("vkWeek").classList.toggle("on",k==="weekly"); $("vfOnce").classList.toggle("hide",k!=="once"); $("vfWeek").classList.toggle("hide",k!=="weekly"); }
@@ -727,7 +726,7 @@ function skipDate(id){
 async function doSkip(id){ try{ await pk("vac_skip",{vacId:id,date:$("skipD").value}); closeSheets(); toast("Skipped."); openSpot(curSpotId); }catch(e){ if(e.message!=="login") $("skipErr").textContent=e.message; } }
 async function famAdd(){
   const err=$("famErr"); err.textContent="";
-  try{ await pk("member_add",{spotId:curSpotId,phone:$("famPhone").value,name:$("famName").value}); toast("Added. They can log in with their own number and mark this spot vacant."); openSpot(curSpotId); }
+  try{ await pk("member_add",{spotId:curSpotId,phone:$("famPhone").value,name:$("famName").value}); toast("Co-owner added. They can log in with their own number, mark this spot vacant and see the wallet."); openSpot(curSpotId); }
   catch(e){ if(e.message!=="login") err.textContent=e.message; }
 }
 async function famRemove(p){ try{ await pk("member_remove",{spotId:curSpotId,phone:p}); openSpot(curSpotId); }catch(e){ if(e.message!=="login") toast(e.message); } }
@@ -735,10 +734,10 @@ async function famRemove(p){ try{ await pk("member_remove",{spotId:curSpotId,pho
 // ---------- wallet ----------
 async function loadWallet(){
   const el=$("walletCard"); if(!el) return;
-  let w; try{ w=await pk("wallet"); }catch(e){ if(e.message!=="login") el.innerHTML=`<h3>Wallet</h3><p class="err">${esc(e.message)}</p>`; return; }
+  let w; try{ w=await pk("wallet",{spotId:curSpotId}); }catch(e){ if(e.message!=="login") el.innerHTML=`<h3>Wallet</h3><p class="err">${esc(e.message)}</p>`; return; }
   const t=w.totals, lbl={upcoming:["b-pri","Upcoming"],waiting:["b-amber","Waiting for Cashfree"],nextPayout:["b-green","Next Monday"],due:["b-green","Being paid"],paid:["b-grey","Paid"]};
   el.innerHTML=`<h3>Wallet</h3>
-    <p class="muted">You get ${Math.round(w.share*100)}% of every booking of your spot. Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
+    <p class="muted">The spot gets ${Math.round(w.share*100)}% of every booking. Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
     <div class="tot" style="margin-top:10px">
       <div><b>${rs(t.earned)}</b><span>Total earned</span></div>
       <div><b>${rs(t.paid)}</b><span>Paid to you so far</span></div>
@@ -746,49 +745,14 @@ async function loadWallet(){
       <div><b>${rs(t.waiting)}</b><span>Waiting for Cashfree's transfer</span></div>
       <div><b>${rs(t.upcoming)}</b><span>Bookings not finished yet</span></div>
     </div>
-    <label class="f" for="upiIn">Your UPI ID for payouts</label>
+    ${w.isOwner?`<label class="f" for="upiIn">Your UPI ID for payouts</label>
     <div class="row"><input type="text" id="upiIn" class="grow" placeholder="name@okicici" value="${esc(w.upi)}"><button class="btn btn-solid" onclick="saveUpi()">Save</button></div>
-    ${w.upi?"":'<p class="err">Add your UPI ID so we can pay you.</p>'}<div class="err" id="upiErr"></div>
+    ${w.upi?"":'<p class="err">Add your UPI ID so we can pay you.</p>'}<div class="err" id="upiErr"></div>`
+    :`<p class="muted" style="margin-top:10px">Payouts go to the spot owner's UPI ID${w.upi?"":" (not added yet: ask the owner to add it)"}.</p>`}
     ${w.payouts.length?`<h3 style="margin-top:14px">Payouts</h3>`+w.payouts.map(p=>`<div class="list-row"><div class="grow"><b>${rs(p.amount)}</b> · ${p.bookings} booking${p.bookings>1?"s":""}<div class="muted">Week ending ${esc(p.week)}${p.utr?" · Ref "+esc(p.utr):""}</div></div><span class="badge ${p.status==="paid"?"b-grey":"b-green"}">${p.status==="paid"?"Paid":"Due"}</span></div>`).join(""):""}
     ${w.rows.length?`<h3 style="margin-top:14px">Bookings</h3>`+w.rows.map(r=>`<div class="list-row"><div class="grow">${esc(fWhen(r.from,r.to))} · Spot ${esc(r.spot)}<div class="muted">${esc(r.note)}</div></div><div style="text-align:right"><b>${rs(r.amount)}</b><div><span class="badge ${lbl[r.state][0]}">${lbl[r.state][1]}</span></div></div></div>`).join(""):'<p class="muted" style="margin-top:10px">No earnings yet.</p>'}`;
 }
 async function saveUpi(){ const err=$("upiErr"); err.textContent=""; try{ await pk("payout_info",{upi:$("upiIn").value}); toast("UPI ID saved."); loadWallet(); }catch(e){ if(e.message!=="login") err.textContent=e.message; } }
-
-// ================= GUARD =================
-function guardSoc(){ return Number($("gSoc").value) || (ME&&ME.guardOf&&ME.guardOf[0]&&ME.guardOf[0].id); }
-async function guardLoad(){
-  if(!ME||!ME.guardOf||!ME.guardOf.length) return;
-  const sel=$("gSoc");
-  if(!sel.options.length){ sel.innerHTML=ME.guardOf.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join(""); sel.classList.toggle("hide",ME.guardOf.length<2); }
-  $("gTitle").textContent="Gate check · "+(ME.guardOf.find(g=>g.id===guardSoc())||{}).name;
-  $("gList").innerHTML='<p class="muted"><span class="spin"></span></p>';
-  try{
-    const d=await pk("guard_today",{societyId:guardSoc()});
-    $("gList").innerHTML=d.bookings.length?d.bookings.map(guardRow).join(""):'<p class="muted">No bookings for today.</p>';
-    $("gMap").innerHTML=d.society.mapUrl?`<b style="display:block;margin-top:12px">Parking map</b><img src="${esc(d.society.mapUrl)}" alt="Parking map">`:"";
-  }catch(e){ if(e.message!=="login") $("gList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
-}
-function guardRow(b){
-  return `<div class="list-row"><div class="grow"><b style="font-family:ui-monospace,Menlo,monospace">${esc(b.car||"?")}</b> → Spot <b>${esc(b.spot)}</b>${b.hint?` <span class="muted">(${esc(b.hint)})</span>`:""}
-    <div class="muted">${esc(fWhen(b.from,b.to))} · ${esc(b.code)} · <a href="tel:+91${esc(b.phone)}">Call</a></div></div>
-    <div style="text-align:right">${b.exitedAt?'<span class="badge b-grey">Left</span>':b.enteredAt?`<span class="badge b-green">Inside</span><div><button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="guardMark(${b.id},'out')">Car left</button></div>`:b.valid?`<button class="btn btn-solid btn-sm" onclick="guardMark(${b.id},'in')">Let in</button>`:'<span class="badge b-amber">Not its time</span>'}</div></div>`;
-}
-async function guardCheck(){
-  const v=$("gIn").value.trim(), el=$("gRes"); if(!v) return;
-  el.innerHTML='<p class="muted" style="margin-top:10px"><span class="spin"></span></p>';
-  try{
-    const d=await pk("guard_check",{societyId:guardSoc(),car:v});
-    const ok=d.bookings.filter(b=>b.valid);
-    if(ok.length){ const b=ok[0];
-      el.innerHTML=`<div class="gres ok"><div style="font-weight:800;font-size:20px">✓ PAID — LET IN</div><div class="car">${esc(b.car)}</div>
-        <div>Spot <b>${esc(b.spot)}</b>${b.hint?" · "+esc(b.hint):""}</div><div>${esc(fWhen(b.from,b.to))}</div>
-        ${b.enteredAt?`<div style="margin-top:6px">Already let in at ${esc(fTime(b.enteredAt))}</div>`:`<button class="btn btn-block" style="margin-top:10px;background:#fff;color:#15803d" onclick="guardMark(${b.id},'in')">Mark as let in</button>`}</div>`;
-    } else if(d.bookings.length){ const b=d.bookings[0];
-      el.innerHTML=`<div class="gres no"><div style="font-weight:800;font-size:20px">✗ NOT NOW</div><div class="car">${esc(b.car)}</div><div>Booked for ${esc(fWhen(b.from,b.to))} only.</div></div>`;
-    } else el.innerHTML=`<div class="gres no"><div style="font-weight:800;font-size:20px">✗ NO PAID BOOKING</div><div class="car">${esc(v.toUpperCase())}</div><div>Don't let this car in for FlatKhoj Parking.</div></div>`;
-  }catch(e){ if(e.message!=="login") el.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
-}
-async function guardMark(id,what){ try{ await pk("guard_mark",{societyId:guardSoc(),bookingId:id,what}); toast(what==="in"?"Marked as let in.":"Marked as left."); $("gRes").innerHTML=""; guardLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
 
 // ================= ADMIN =================
 let ADM=null;
@@ -802,7 +766,7 @@ async function admLoad(){
       <div class="row" style="margin-top:6px"><input type="text" id="utr${p.id}" class="grow" placeholder="UPI reference no."><button class="btn btn-solid btn-sm" onclick="admPaid(${p.id})">Mark paid</button></div></div></div>`).join(""):'<p class="muted">Nothing to pay right now.</p>';
   $("admRefCard").classList.toggle("hide",!ADM.refunds.length);
   $("admRefunds").innerHTML=ADM.refunds.map(r=>`<div class="list-row"><div class="grow"><b>${rs(r.amount)}</b> · +91 ${esc(r.phone)}<div class="muted">Order ${esc(r.order_id)}</div></div><button class="btn btn-ghost btn-sm" onclick="admRefunded(${r.id})">Refunded</button></div>`).join("");
-  $("admSocs").innerHTML=ADM.societies.length?ADM.societies.map(s=>`<div class="list-row"><div class="grow"><b>${esc(s.name)}</b> ${s.active?"":'<span class="badge b-grey">Hidden</span>'}<div class="muted">${s.spots} spots · ${s.claimed} claimed · ${rs(s.rate)}/hour · ${s.guards.length} guard(s)</div></div>
+  $("admSocs").innerHTML=ADM.societies.length?ADM.societies.map(s=>`<div class="list-row"><div class="grow"><b>${esc(s.name)}</b> ${s.active?"":'<span class="badge b-grey">Hidden</span>'}<div class="muted">${s.spots} spots · ${s.claimed} claimed</div></div>
       <button class="btn btn-ghost btn-sm" onclick="admEdit(${s.id})">Open</button></div>`).join(""):'<p class="muted">No societies yet. Add the first one.</p>';
   $("admRecent").innerHTML=ADM.recent.length?`<table class="t"><tr><th>When</th><th>Society</th><th>Car</th><th>₹</th><th>Status</th></tr>${ADM.recent.map(b=>`<tr><td>${esc(fWhen(b.starts_at,b.ends_at))}</td><td>${esc(b.society)}</td><td>${esc(b.car_number)}</td><td>${rs(b.amount)}</td><td>${esc(b.status==="paid"?(b.settled?"paid · received":"paid · awaiting Cashfree"):b.status)}</td></tr>`).join("")}</table>`:'<p class="muted">No bookings yet.</p>';
 }
@@ -815,15 +779,14 @@ function parseLatLng(v){
   return m?{lat:Number(m[1]),lng:Number(m[2])}:null;
 }
 function admEdit(id){
-  const s=id?ADM.societies.find(x=>x.id===id):{name:"",address:"",city:"Mumbai",lat:"",lng:"",rate:30,notes:"",active:true,guards:[]};
+  const s=id?ADM.societies.find(x=>x.id===id):{name:"",address:"",city:"Mumbai",lat:"",lng:"",notes:"",active:true};
   const f=$("admForm"); f.classList.remove("hide");
   f.innerHTML=`<div class="row"><h3 class="grow">${id?esc(s.name):"Add a society"}</h3><button class="btn btn-ghost btn-sm" onclick="$('admForm').classList.add('hide')">Close</button></div>
     <label class="f" for="asName">Society name</label><input type="text" id="asName" value="${esc(s.name)}">
     <label class="f" for="asAddr">Address</label><input type="text" id="asAddr" value="${esc(s.address||"")}">
     <label class="f" for="asLoc">Location: paste the Google Maps link, or "lat, lng"</label><input type="text" id="asLoc" value="${s.lat!==""?esc(s.lat+", "+s.lng):""}" placeholder="https://www.google.com/maps/place/…/@19.12,72.90,17z">
     <p class="muted">Short links (maps.app.goo.gl) don't include the location. Open the link first and copy the long address from the browser, or long-press the spot in Google Maps and copy the numbers.</p>
-    <div class="row"><div class="grow"><label class="f" for="asRate">Price per hour (₹)</label><input type="number" id="asRate" min="1" value="${esc(s.rate)}"></div>
-      <div class="grow"><label class="f" for="asCity">City</label><input type="text" id="asCity" value="${esc(s.city||"Mumbai")}"></div></div>
+    <label class="f" for="asCity">City</label><input type="text" id="asCity" value="${esc(s.city||"Mumbai")}">
     <label class="f" for="asNotes">Note for people who booked (gate, entry rules)</label><input type="text" id="asNotes" value="${esc(s.notes||"")}" placeholder="e.g. Enter from Gate 2, show the pass to the guard">
     <label class="row" style="margin-top:10px"><input type="checkbox" id="asActive" ${s.active?"checked":""}> Show this society to people looking for parking</label>
     <button class="btn btn-solid btn-block" style="margin-top:12px" onclick="admSave(${id||0})">Save society</button><div class="err" id="asErr"></div>
@@ -832,14 +795,10 @@ function admEdit(id){
     ${s.map_url?`<div class="map"><img src="${esc(s.map_url)}" alt="map"></div>`:'<p class="muted">No map yet.</p>'}
     <input type="file" id="asMap" accept="image/png,image/jpeg,image/webp" style="margin-top:8px"><button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="admMap(${id})">Upload map</button><div class="err" id="asMapErr"></div>
     <h3 style="margin-top:18px">Spots: the society's allotment list</h3>
-    <p class="muted">One spot per line: <b>spot number, mobile number, name, where it is</b> (name and location are optional). You can paste straight from Excel. Lines already there are updated. A spot that moves to a new number loses its old claim, family numbers and vacancies.</p>
+    <p class="muted">One spot per line: <b>spot number, mobile number, name, where it is</b> (name and location are optional). You can paste straight from Excel. Lines already there are updated. A spot that moves to a new number loses its old claim, co-owners and vacancies.</p>
     <textarea id="asSpots" placeholder="B1-01, 9876543210, Mehta, Basement 1 near lift A&#10;B1-02, 9123456780, Shah, Basement 1"></textarea>
     <button class="btn btn-solid btn-sm" style="margin-top:8px" onclick="admImport(${id})">Import spots</button><div class="err" id="asImpErr"></div><div class="okmsg" id="asImpOk"></div>
-    <div id="asSpotList" class="scrollx" style="margin-top:10px"></div>
-    <h3 style="margin-top:18px">Guards</h3>
-    <div>${s.guards.length?s.guards.map(g=>`<div class="list-row"><div class="grow">+91 ${esc(g.phone)} <span class="muted">${esc(g.name||"")}</span></div><button class="btn btn-red btn-sm" onclick="admGuard(${id},'${esc(g.phone)}',true)">Remove</button></div>`).join(""):'<p class="muted">No guards yet. A guard logs in with their own number and gets the Guard screen.</p>'}</div>
-    <div class="row" style="margin-top:8px"><input type="tel" id="agPhone" class="grow" maxlength="10" inputmode="numeric" placeholder="Guard's mobile"><input type="text" id="agName" class="grow" placeholder="Name"></div>
-    <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="admGuard(${id},null,false)">Add guard</button><div class="err" id="agErr"></div>`:""}`;
+    <div id="asSpotList" class="scrollx" style="margin-top:10px"></div>`:""}`;
   f.scrollIntoView({behavior:"smooth"});
   if(id) admSpots(id);
 }
@@ -848,14 +807,14 @@ async function admSave(id){
   const ll=parseLatLng($("asLoc").value);
   if(!ll){ err.textContent="Couldn't read the location. Paste the long Google Maps link or \"lat, lng\"."; return; }
   try{
-    const d=await pk("adm_society_save",{id:id||undefined,name:$("asName").value,address:$("asAddr").value,city:$("asCity").value,lat:ll.lat,lng:ll.lng,rate:Number($("asRate").value),notes:$("asNotes").value,active:$("asActive").checked});
+    const d=await pk("adm_society_save",{id:id||undefined,name:$("asName").value,address:$("asAddr").value,city:$("asCity").value,lat:ll.lat,lng:ll.lng,notes:$("asNotes").value,active:$("asActive").checked});
     SOCS=[]; await admLoad(); admEdit(d.id); toast("Saved.");
   }catch(e){ if(e.message!=="login") err.textContent=e.message; }
 }
 async function admSpots(id){
   try{
     const d=await pk("adm_spots",{societyId:id});
-    $("asSpotList").innerHTML=d.spots.length?`<table class="t"><tr><th>Spot</th><th>Allotted to</th><th>Claimed</th><th>Family</th><th></th></tr>${d.spots.map(s=>`<tr><td><b>${esc(s.code)}</b><div class="muted">${esc(s.location_hint||"")}</div></td><td>${esc(s.allotted_phone)}<div class="muted">${esc(s.allotted_name||"")}</div></td><td>${s.claimed?"Yes":"—"}</td><td>${s.family||""}</td><td><button class="btn btn-ghost btn-sm" onclick="admSpotActive(${id},${s.id},${!s.active})">${s.active?"Hide":"Show"}</button></td></tr>`).join("")}</table>`:'<p class="muted">No spots imported yet.</p>';
+    $("asSpotList").innerHTML=d.spots.length?`<table class="t"><tr><th>Spot</th><th>Allotted to</th><th>Claimed</th><th>Co-owners</th><th></th></tr>${d.spots.map(s=>`<tr><td><b>${esc(s.code)}</b><div class="muted">${esc(s.location_hint||"")}</div></td><td>${esc(s.allotted_phone)}<div class="muted">${esc(s.allotted_name||"")}</div></td><td>${s.claimed?"Yes":"—"}</td><td>${s.family||""}</td><td><button class="btn btn-ghost btn-sm" onclick="admSpotActive(${id},${s.id},${!s.active})">${s.active?"Hide":"Show"}</button></td></tr>`).join("")}</table>`:'<p class="muted">No spots imported yet.</p>';
   }catch(e){}
 }
 async function admSpotActive(sid,id,active){ try{ await pk("adm_spot_active",{spotId:id,active}); admSpots(sid); }catch(e){ toast(e.message); } }
@@ -870,11 +829,6 @@ async function admImport(id){
     if(d.bad.length) err.textContent="Skipped (bad spot number or mobile): "+d.bad.slice(0,20).join("; ")+(d.bad.length>20?"…":"");
     $("asSpots").value=""; admSpots(id); admLoad();
   }catch(e){ if(e.message!=="login") err.textContent=e.message; }
-}
-async function admGuard(id,phone,remove){
-  const err=$("agErr"); if(err) err.textContent="";
-  try{ await pk(remove?"adm_guard_remove":"adm_guard_add",{societyId:id,phone:phone||$("agPhone").value,name:remove?"":$("agName").value}); await admLoad(); admEdit(id); }
-  catch(e){ if(e.message!=="login"&&err) err.textContent=e.message; }
 }
 function shrinkImage(file){
   return new Promise((ok,bad)=>{
@@ -899,8 +853,7 @@ async function admMap(id){
   await loadMe();
   if(order) return afterPayment(order);
   const h=(location.hash||"").slice(1);
-  if(["book","spot","guard","admin"].includes(h)) tab(h);
-  else if(ME && ME.guardOf && ME.guardOf.length && !(ME.bookings||[]).length) tab("guard");
+  if(["book","spot","admin"].includes(h)) tab(h);
 })();
 window.addEventListener("pageshow",e=>{ if(e.persisted){ const b=$("bkPay"); if(b) busy(b,false); } });
 </script>
