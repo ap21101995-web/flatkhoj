@@ -133,6 +133,15 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 .ad span{flex-basis:100%;font-size:13px;font-weight:600}
 .pricebox{margin-top:10px;font-size:14px;color:var(--ink2)}
 .pricebox b{color:var(--ink);font-size:16px}
+/* (PK04, owner) date first, then a clock with AM / PM, on 15-minute steps */
+.dt{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dt input[type=date]{flex:1 1 150px;width:auto}
+.tp{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.tp select{width:auto;min-width:62px;padding:10px 6px;text-align:center;font-weight:700}
+.tp .seg{margin-left:4px}
+.tp .seg button{padding:8px 10px}
+.alt{border-style:dashed}
+.alt .why{color:var(--amber);font-weight:600;font-size:13px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -147,12 +156,12 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view on" id="v-find">
   <div class="card">
     <h2>Park inside a society near you</h2>
-    <div class="ad"><b>₹15</b>/hour<span>First hour ₹40, then just ₹15 an hour</span></div>
+    <div class="ad"><b>₹10</b>/hour<span>First hour ₹40, then just ₹10 an hour · ₹5 platform fee per booking</span></div>
     <p class="muted">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
-    <div class="row" style="margin-top:6px">
-      <div class="grow"><label class="f" for="fFrom">From</label><input type="datetime-local" id="fFrom" onchange="timesChanged()"></div>
-      <div style="width:120px"><label class="f" for="fHours">Hours</label><select id="fHours" onchange="timesChanged()"></select></div>
-    </div>
+    <label class="f" for="fFromD">Start</label>
+    <div class="dt"><input type="date" id="fFromD" onchange="startChanged()"><div class="tp" id="fFromT"></div></div>
+    <label class="f" for="fToD">End</label>
+    <div class="dt"><input type="date" id="fToD" onchange="timesChanged()"><div class="tp" id="fToT"></div></div>
     <div class="chips" id="durChips"></div>
     <div class="pricebox" id="priceBox"></div>
     <div class="err" id="timeErr"></div>
@@ -231,7 +240,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK03</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK04</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -395,31 +404,65 @@ async function loadMe(){
 }
 
 // ================= FIND =================
-// (29-Nov, owner) "1 hour is 40 and then 15 for each extra hour ... even if someone is staying for 15 mins, they pay for
-// 1 hour. people can book in multiple of hours and see the rate. we show the rate as 15/- per hour to attract people"
-const FIRST_HOUR=40, EXTRA_HOUR=15, MAX_HOURS=72;
-const priceOf=h=>FIRST_HOUR+EXTRA_HOUR*(h-1);
+// (29-Nov, owner, PK04) "40 for 1st hour and then 10 for every additional hour. and 5/- additional platform fees,
+// irrespective of how many hours" -- charged per started hour ("even if someone is staying for 15 mins, they pay for 1 hour")
+const FIRST_HOUR=40, EXTRA_HOUR=10, PLATFORM_FEE=5, MAX_HOURS=72, SLOT_MS=15*60e3;
+const hoursOf=ms=>Math.max(1,Math.ceil(ms/3600e3-1e-9));
+const priceOf=h=>FIRST_HOUR+EXTRA_HOUR*(h-1)+PLATFORM_FEE;
+function priceText(h){ return `₹${FIRST_HOUR} first hour${h>1?` + ${h-1} × ₹${EXTRA_HOUR}`:""} + ₹${PLATFORM_FEE} platform fee`; }
+function durText(ms){ const m=Math.round(ms/60e3), h=Math.floor(m/60), r=m%60; return (h?h+" h":"")+(h&&r?" ":"")+(r?r+" min":""); }
+
+// ---- the clock: hour 1-12, minutes 00/15/30/45, AM/PM (owner: "a clock to insert time (with am/pm thing)") ----
+function mountClock(id, minutes, onchange){
+  const el=$(id); el._cb=onchange||null;
+  el.innerHTML=`<select aria-label="Hour">${Array.from({length:12},(_,i)=>i+1).map(h=>`<option value="${h%12}">${h}</option>`).join("")}</select>`+
+    `<b>:</b><select aria-label="Minutes">${[0,15,30,45].map(m=>`<option value="${m}">${String(m).padStart(2,"0")}</option>`).join("")}</select>`+
+    `<div class="seg"><button type="button" data-ap="0">AM</button><button type="button" data-ap="1">PM</button></div>`;
+  const [hs,ms]=el.querySelectorAll("select");
+  hs.onchange=ms.onchange=()=>{ if(el._cb) el._cb(); };
+  el.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{ el._pm=b.dataset.ap==="1"; paintAp(el); if(el._cb) el._cb(); });
+  setClock(id, minutes||0);
+}
+function paintAp(el){ el.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",(b.dataset.ap==="1")===!!el._pm)); }
+function setClock(id, minutes){
+  const el=$(id), m=((Math.round(minutes/15)*15)%1440+1440)%1440, [hs,ms]=el.querySelectorAll("select");
+  hs.value=String(Math.floor(m/60)%12); ms.value=String(m%60); el._pm=m>=720; paintAp(el);
+}
+function getClock(id){ const el=$(id), [hs,ms]=el.querySelectorAll("select"); return Number(hs.value)*60+Number(ms.value)+(el._pm?720:0); }
+function ymd(d){ const p=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+function readDT(dateId, clockId){ const v=$(dateId).value; if(!v) return null; const d=new Date(v+"T00:00:00"); d.setMinutes(getClock(clockId)); return d; }
+function writeDT(dateId, clockId, d){ $(dateId).value=ymd(d); setClock(clockId, d.getHours()*60+d.getMinutes()); }
+function nextSlot(ms){ return new Date(Math.ceil(ms/SLOT_MS)*SLOT_MS); }
+
 function defaultTimes(){
-  const n=new Date(); n.setSeconds(0,0); n.setMinutes(n.getMinutes()<30?30:60);
-  $("fFrom").value=localInput(n); $("fFrom").min=localInput(new Date(Date.now()-10*60e3));
-  $("fHours").innerHTML=Array.from({length:MAX_HOURS},(_,i)=>i+1).map(h=>`<option value="${h}" ${h===3?"selected":""}>${h} hour${h>1?"s":""}</option>`).join("");
+  const a=nextSlot(Date.now()+5*60e3), b=new Date(a.getTime()+3*3600e3);
+  mountClock("fFromT",0,startChanged); mountClock("fToT",0,timesChanged);
+  writeDT("fFromD","fFromT",a); writeDT("fToD","fToT",b);
+  $("fFromD").min=ymd(new Date()); $("fToD").min=ymd(new Date());
 }
 function renderDurChips(){
-  $("durChips").innerHTML=[1,2,4,6,8,12,24].map(h=>`<button class="chip" data-h="${h}" onclick="setDur(${h})">${h<24?h+" h":"1 day"}</button>`).join("");
+  $("durChips").innerHTML=[1,2,3,4,6,8,12,24].map(h=>`<button class="chip" data-h="${h}" onclick="setDur(${h})">${h<24?h+" h":"1 day"}</button>`).join("");
   showPrice();
 }
-function setDur(h){ $("fHours").value=String(h); timesChanged(); }
-function hoursChosen(){ return Math.min(MAX_HOURS,Math.max(1,parseInt($("fHours").value,10)||1)); }
+let _lastDur=3*3600e3;
+function setDur(h){ const a=readDT("fFromD","fFromT"); if(!a) return; writeDT("fToD","fToT",new Date(a.getTime()+h*3600e3)); timesChanged(); }
+// moving the start keeps the same length of stay
+function startChanged(){ const a=readDT("fFromD","fFromT"); if(a) writeDT("fToD","fToT",new Date(a.getTime()+_lastDur)); timesChanged(); }
 function showPrice(){
-  const h=hoursChosen(), a=new Date($("fFrom").value);
-  document.querySelectorAll("#durChips .chip").forEach(c=>c.classList.toggle("on",Number(c.dataset.h)===h));
-  $("priceBox").innerHTML=`<b>${rs(priceOf(h))}</b> for ${h} hour${h>1?"s":""}`+(isNaN(a)?"":` · till ${esc(fDay(new Date(a.getTime()+h*3600e3).toISOString()))} ${esc(fTime(new Date(a.getTime()+h*3600e3).toISOString()))}`)+
-    `<div class="muted">${h>1?`₹${FIRST_HOUR} first hour + ${h-1} × ₹${EXTRA_HOUR}`:`First hour ₹${FIRST_HOUR}. Each extra hour only ₹${EXTRA_HOUR}.`} Charged by the hour, even for a shorter stay.</div>`;
+  const a=readDT("fFromD","fFromT"), b=readDT("fToD","fToT");
+  if(!a||!b||b<=a){ $("priceBox").innerHTML=""; return; }
+  _lastDur=b-a; const h=hoursOf(b-a);
+  document.querySelectorAll("#durChips .chip").forEach(c=>c.classList.toggle("on",Number(c.dataset.h)*3600e3===b-a));
+  $("priceBox").innerHTML=`<b>${rs(priceOf(h))}</b> for ${esc(durText(b-a))}`+(b-a<h*3600e3?` (charged as ${h} hour${h>1?"s":""})`:"")+
+    `<div class="muted">${priceText(h)}. Charged by the hour, even for a shorter stay.</div>`;
 }
 function getTimes(){
-  const a=new Date($("fFrom").value), h=hoursChosen();
-  if(isNaN(a)) throw new Error("Please choose the start time.");
-  return {from:a.toISOString(), to:new Date(a.getTime()+h*3600e3).toISOString()};
+  const a=readDT("fFromD","fFromT"), b=readDT("fToD","fToT");
+  if(!a||!b) throw new Error("Please choose the start and end date and time.");
+  if(b<=a) throw new Error("The end must be after the start.");
+  if(a.getTime()<Date.now()-15*60e3) throw new Error("The start time has already passed.");
+  if(b-a>MAX_HOURS*3600e3) throw new Error("A booking can be at most 3 days long.");
+  return {from:a.toISOString(), to:b.toISOString()};
 }
 let _lastLoc=null, _radius=500;
 function timesChanged(){
@@ -456,7 +499,8 @@ async function loadNear(){
     $("socList").innerHTML=d.societies.map(s=>`
       <div class="soc" onclick="openSociety(${s.id})" role="button" tabindex="0">
         <div class="grow"><div class="n">${esc(s.name)}</div><div class="muted">${s.dist} m away${s.address?" · "+esc(s.address):""}</div></div>
-        <div style="text-align:right">${s.available>0?`<span class="badge b-green">${s.available} spot${s.available>1?"s":""} free</span><div class="muted" style="margin-top:4px">${rs(s.price)}</div>`:`<span class="badge b-grey">None free</span>`}</div>
+        <div style="text-align:right">${s.available>0?`<span class="badge b-green">${s.available} spot${s.available>1?"s":""} free</span><div class="muted" style="margin-top:4px">${rs(s.price)}</div>`
+          :s.close>0?`<span class="badge b-amber">${s.close} close option${s.close>1?"s":""}</span>`:`<span class="badge b-grey">None free</span>`}</div>
       </div>`).join("");
   }catch(e){ $("socList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
 }
@@ -469,31 +513,54 @@ async function openSociety(id){
   try{
     const d=await pk("spots",{societyId:id,...t},false);
     $("spotTitle").textContent=d.society.name;
-    $("spotSub").textContent=`${fWhen(t.from,t.to)} · ${d.hours} hour${d.hours>1?"s":""} · ${rs(d.price)}`;
-    if(!d.spots.length){ $("spotList").innerHTML='<p style="margin-top:10px">No spot is free for this whole time. Try a shorter time, or another society.</p>'; return; }
-    // (owner) the closest match first, so longer free windows stay for people who need them
-    _spotView={price:d.price,codes:Object.fromEntries(d.spots.map(s=>[s.id,s.code]))};
-    $("spotList").innerHTML=d.spots.map((s,i)=>`
+    $("spotSub").textContent=`${fWhen(t.from,t.to)} · ${rs(d.price)}`;
+    // every bookable option on screen: exact ones (asked time) and close ones (their own time)
+    _opts=[]; let html="";
+    if(d.spots.length){
+      // (owner) the closest match first, so longer free windows stay for people who need them
+      html+=d.spots.map((s,i)=>{ const k=_opts.push({spotId:s.id,code:s.code,from:t.from,to:t.to,price:d.price})-1; return `
       <div class="spot ${i===0?"best":""}">
         <div class="row"><div class="grow"><span class="code">Spot ${esc(s.code)}</span> ${i===0?'<span class="badge b-pri">Best match</span>':""}
           ${s.hint?`<div class="muted">${esc(s.hint)}</div>`:""}</div>
-          <button class="btn btn-solid btn-sm" onclick="startBook(${s.id})">Book ${rs(d.price)}</button></div>
+          <button class="btn btn-solid btn-sm" onclick="startBook(${k})">Book ${rs(d.price)}</button></div>
         <div class="muted" style="margin-top:6px">Free ${fWhen(s.freeFrom,s.freeTo)} (${fHours(s.freeHours)})</div>
-      </div>`).join("");
+      </div>`; }).join("");
+    } else html+='<p style="margin-top:10px">No spot is free for exactly this time.</p>';
+    // (owner, PK04) close options: a bit later / earlier, or only part of the time
+    if(d.close && d.close.length){
+      html+=`<h3 style="margin-top:16px">${d.spots.length?"Other close options":"Close options"}</h3>`+d.close.map(c=>{ const k=_opts.push({spotId:c.id,code:c.code,from:c.from,to:c.to,price:c.price})-1; return `
+      <div class="spot alt">
+        <div class="row"><div class="grow"><span class="code">Spot ${esc(c.code)}</span>${c.hint?`<div class="muted">${esc(c.hint)}</div>`:""}</div>
+          <button class="btn btn-ghost btn-sm" onclick="startBook(${k})">Book ${rs(c.price)}</button></div>
+        <div style="margin-top:6px;font-weight:600">${esc(fWhen(c.from,c.to))}</div>
+        <div class="why">${esc(altWhy(c,t))}</div>
+      </div>`; }).join("");
+    } else if(!d.spots.length) html+='<p class="muted" style="margin-top:6px">Nothing close either. Try another time or another society.</p>';
+    $("spotList").innerHTML=html;
     window.scrollTo(0,0);
   }catch(e){ $("spotList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
 }
 
+function altWhy(c,t){
+  const lateBy=Date.parse(c.from)-Date.parse(t.from), shortBy=Date.parse(t.to)-Date.parse(c.to);
+  if(c.kind==="later") return `Starts ${durText(lateBy)} later than you asked`;
+  if(c.kind==="earlier") return `Starts ${durText(-lateBy)} earlier than you asked, so it ends earlier too`;
+  if(c.kind==="ends_early") return `Free only till ${fTime(c.to)} (${durText(shortBy)} before you need)`;
+  const parts=[]; if(lateBy>0) parts.push(`starts ${durText(lateBy)} later`); if(shortBy>0) parts.push(`ends ${durText(shortBy)} earlier`);
+  return "Part of your time: "+parts.join(", ");
+}
+
 // ---------- booking + paying ----------
-let _spotView={price:0,codes:{}};
-function startBook(spotId){
-  const code=esc(_spotView.codes[spotId]||""), price=_spotView.price;
-  if(!getUser()) return showLogin(()=>startBook(spotId));
-  let t; try{ t=getTimes(); }catch(e){ toast(e.message); return; }
+let _opts=[];
+function startBook(k){
+  const o=_opts[k]; if(!o) return;
+  if(!getUser()) return showLogin(()=>startBook(k));
+  const code=esc(o.code), price=o.price, t={from:o.from,to:o.to}, h=hoursOf(Date.parse(o.to)-Date.parse(o.from)), spotId=k;
   const cars=(ME&&ME.cars)||[];
   $("bookSheet").innerHTML=`
     <h2>Book spot ${code}</h2>
     <p class="muted">${esc(fWhen(t.from,t.to))}</p>
+    <p class="muted">${rs(price)} = ${priceText(h)}</p>
     <label class="f">Which car?</label>
     <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
     <div class="row" style="margin-top:8px"><input type="text" id="bkCarIn" class="grow" placeholder="Add a car, e.g. MH02AB1234" autocapitalize="characters"><button class="btn btn-ghost" onclick="addCar('bkCarIn','bkErr',true)">Add</button></div>
@@ -512,11 +579,11 @@ function loadCashfree(){
 async function payBook(spotId){
   const sel=document.querySelector('input[name="bkCar"]:checked'), err=$("bkErr"); err.textContent="";
   if(!sel){ err.textContent="Please add or choose your car."; return; }
-  let t; try{ t=getTimes(); }catch(e){ err.textContent=e.message; return; }
+  const o=_opts[spotId]; if(!o) return;
   const btn=$("bkPay"); busy(btn,true,"Opening secure payment…");
   try{
     loadCashfree().catch(()=>{});
-    const d=await pk("book",{spotId,carId:Number(sel.value),...t});
+    const d=await pk("book",{spotId:o.spotId,carId:Number(sel.value),from:o.from,to:o.to});
     await loadCashfree();
     Cashfree({mode:CASHFREE_ENV}).checkout({paymentSessionId:d.payment_session_id,redirectTarget:"_self"});
     setTimeout(()=>busy(btn,false),15000);
@@ -662,12 +729,14 @@ async function openSpot(id){
     <div id="vacList">${vacHtml}</div>
     <div class="seg" style="margin-top:14px"><button id="vkOnce" class="on" onclick="vacKind('once')">One time</button><button id="vkWeek" onclick="vacKind('weekly')">Every week</button></div>
     <div id="vfOnce">
-      <div class="row"><div class="grow"><label class="f" for="voFrom">From</label><input type="datetime-local" id="voFrom"></div><div class="grow"><label class="f" for="voTo">Till</label><input type="datetime-local" id="voTo"></div></div>
+      <label class="f" for="voFromD">Vacant from</label><div class="dt"><input type="date" id="voFromD"><div class="tp" id="voFromT"></div></div>
+      <label class="f" for="voToD">Till</label><div class="dt"><input type="date" id="voToD"><div class="tp" id="voToT"></div></div>
     </div>
     <div id="vfWeek" class="hide">
       <label class="f">Days</label>
       <div class="days" id="vwDays">${[1,2,3,4,5,6,0].map(d=>`<button class="chip ${d>=1&&d<=5?"on":""}" data-d="${d}" onclick="this.classList.toggle('on')">${DAYS[d]}</button>`).join("")}</div>
-      <div class="row"><div class="grow"><label class="f" for="vwFrom">From</label><input type="time" id="vwFrom" value="09:00"></div><div class="grow"><label class="f" for="vwTo">Till</label><input type="time" id="vwTo" value="19:00"></div></div>
+      <label class="f">From</label><div class="tp" id="vwFromT"></div>
+      <label class="f">Till</label><div class="tp" id="vwToT"></div>
       <p class="muted" style="margin-top:4px">If "Till" is earlier than "From", it runs into the next morning (e.g. 10 PM to 7 AM). Use the same time for both to mean the whole day.</p>
       <div class="row"><div class="grow"><label class="f" for="vwStart">Starting</label><input type="date" id="vwStart"></div><div class="grow"><label class="f" for="vwUntil">Until (optional)</label><input type="date" id="vwUntil"></div></div>
     </div>
@@ -680,8 +749,10 @@ async function openSpot(id){
     <div class="row" style="margin-top:10px"><input type="tel" id="famPhone" class="grow" inputmode="numeric" maxlength="10" placeholder="Mobile number"><input type="text" id="famName" class="grow" placeholder="Name (optional)"></div>
     <button class="btn btn-ghost btn-block" style="margin-top:8px" onclick="famAdd()">Add co-owner</button><div class="err" id="famErr"></div></div>`:""}
   <div class="card" id="walletCard"><h3>Wallet</h3><p class="muted"><span class="spin"></span></p></div>`;
-  const today=new Date(); $("vwStart").value=localInput(today).slice(0,10);
-  const a=new Date(); a.setMinutes(a.getMinutes()<30?30:60,0,0); $("voFrom").value=localInput(a); $("voTo").value=localInput(new Date(a.getTime()+8*3600e3));
+  const today=new Date(); $("vwStart").value=ymd(today);
+  // (owner, PK04) "they should see date of start, and then a clock to insert time (with am/pm) ... on 15-minute steps"
+  mountClock("voFromT"); mountClock("voToT"); mountClock("vwFromT",540); mountClock("vwToT",1140);
+  const a=nextSlot(Date.now()); writeDT("voFromD","voFromT",a); writeDT("voToD","voToT",new Date(a.getTime()+8*3600e3));
   loadWallet();   // (29-Nov, owner) every co-owner sees the wallet too
 }
 let _vk="once";
@@ -698,14 +769,14 @@ async function saveVac(){
   const err=$("vacErr"); err.textContent=""; const btn=$("vacSave");
   let body={spotId:curSpotId,kind:_vk};
   if(_vk==="once"){
-    const a=new Date($("voFrom").value), b=new Date($("voTo").value);
-    if(isNaN(a)||isNaN(b)){ err.textContent="Choose both times."; return; }
+    const a=readDT("voFromD","voFromT"), b=readDT("voToD","voToT");
+    if(!a||!b){ err.textContent="Choose both dates and times."; return; }
     if(b<=a){ err.textContent="The end time must be after the start time."; return; }
     body.from=a.toISOString(); body.to=b.toISOString();
   } else {
     body.weekdays=[...document.querySelectorAll("#vwDays .chip.on")].map(x=>Number(x.dataset.d));
     if(!body.weekdays.length){ err.textContent="Choose at least one day."; return; }
-    body.startMin=timeToMin($("vwFrom").value); body.endMin=timeToMin($("vwTo").value);
+    body.startMin=getClock("vwFromT"); body.endMin=getClock("vwToT");
     if(body.endMin===body.startMin) body.endMin=body.startMin;   // the whole day
     body.fromDate=$("vwStart").value; body.untilDate=$("vwUntil").value||null;
   }
@@ -737,7 +808,7 @@ async function loadWallet(){
   let w; try{ w=await pk("wallet",{spotId:curSpotId}); }catch(e){ if(e.message!=="login") el.innerHTML=`<h3>Wallet</h3><p class="err">${esc(e.message)}</p>`; return; }
   const t=w.totals, lbl={upcoming:["b-pri","Upcoming"],waiting:["b-amber","Waiting for Cashfree"],nextPayout:["b-green","Next Monday"],due:["b-green","Being paid"],paid:["b-grey","Paid"]};
   el.innerHTML=`<h3>Wallet</h3>
-    <p class="muted">The spot gets ${Math.round(w.share*100)}% of every booking. Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
+    <p class="muted">The spot gets ${Math.round(w.share*100)}% of the parking charge of every booking (the ₹5 platform fee stays with FlatKhoj). Every Monday we pay out bookings that have finished and that Cashfree has already transferred to FlatKhoj. Cashfree usually takes 2–3 working days.</p>
     <div class="tot" style="margin-top:10px">
       <div><b>${rs(t.earned)}</b><span>Total earned</span></div>
       <div><b>${rs(t.paid)}</b><span>Paid out so far</span></div>
