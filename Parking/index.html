@@ -156,14 +156,12 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view on" id="v-find">
   <div class="card">
     <h2>Park inside a society near you</h2>
-    <div class="ad"><b>₹10</b>/hour<span>First hour ₹40, then just ₹10 an hour · ₹5 platform fee per booking</span></div>
+    <div class="ad"><b>₹10</b>/hour<span>First hour ₹40, then just ₹10 an hour</span></div>
     <p class="muted">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
     <label class="f" for="fFromD">Start</label>
     <div class="dt"><input type="date" id="fFromD" onchange="startChanged()"><div class="tp" id="fFromT"></div></div>
     <label class="f" for="fToD">End</label>
     <div class="dt"><input type="date" id="fToD" onchange="timesChanged()"><div class="tp" id="fToT"></div></div>
-    <div class="chips" id="durChips"></div>
-    <div class="pricebox" id="priceBox"></div>
     <div class="err" id="timeErr"></div>
     <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Find societies near me</button>
   </div>
@@ -240,7 +238,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK05</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK06</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -440,21 +438,14 @@ function defaultTimes(){
   writeDT("fFromD","fFromT",a); writeDT("fToD","fToT",b);
   $("fFromD").min=ymd(new Date()); $("fToD").min=ymd(new Date());
 }
-function renderDurChips(){
-  $("durChips").innerHTML=[1,2,3,4,6,8,12,24].map(h=>`<button class="chip" data-h="${h}" onclick="setDur(${h})">${h<24?h+" h":"1 day"}</button>`).join("");
-  showPrice();
-}
+function renderDurChips(){ showPrice(); }   // (PK06) the hour chips and the price line under the end time were removed
 let _lastDur=3*3600e3;
-function setDur(h){ const a=readDT("fFromD","fFromT"); if(!a) return; writeDT("fToD","fToT",new Date(a.getTime()+h*3600e3)); timesChanged(); }
 // moving the start keeps the same length of stay
 function startChanged(){ const a=readDT("fFromD","fFromT"); if(a) writeDT("fToD","fToT",new Date(a.getTime()+_lastDur)); timesChanged(); }
+// remembers the length of stay, so moving the start moves the end with it (the price is shown when booking)
 function showPrice(){
   const a=readDT("fFromD","fFromT"), b=readDT("fToD","fToT");
-  if(!a||!b||b<=a){ $("priceBox").innerHTML=""; return; }
-  _lastDur=b-a; const h=hoursOf(b-a);
-  document.querySelectorAll("#durChips .chip").forEach(c=>c.classList.toggle("on",Number(c.dataset.h)*3600e3===b-a));
-  $("priceBox").innerHTML=`<b>${rs(priceOf(h))}</b> for ${esc(durText(b-a))}`+(b-a<h*3600e3?` (charged as ${h} hour${h>1?"s":""})`:"")+
-    `<div class="muted">${priceText(h)}. Charged by the hour, even for a shorter stay.</div>`;
+  if(a&&b&&b>a) _lastDur=b-a;
 }
 function getTimes(){
   const a=readDT("fFromD","fFromT"), b=readDT("fToD","fToT");
