@@ -253,7 +253,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Nov-FIY61</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Nov-FIY62</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -726,14 +726,33 @@ async function publicList(city,m){
   try{
     const r=await fetch(PUBLIC_FILES+encodeURIComponent(city+"_"+m)+".json",{signal:ac?ac.signal:undefined});
     if(!r.ok) throw new Error("file "+r.status);
-    const d=await r.json();
+    const txt=await r.text(), d=JSON.parse(txt);
     if(!d || !Array.isArray(d.listings)) throw new Error("bad file");
+    keepCopy(city,m,txt);
     // an old file is shown at once; the server is asked (quietly) to make a fresh one for the next search
     if(!(Date.parse(d.builtAt)>Date.now()-FILE_STALE_MS)) fiy("nudge",{city,mode:m}).catch(()=>{});
     return d;
   } finally { if(to) clearTimeout(to); }
 }
-async function loadPool(city,m){
+// (29-Nov, owner: "listings are taking too long to load still") the last list this browser downloaded is kept (Cache API,
+// masked public list only -- never numbers) and shown AT ONCE on the next visit / refresh; the fresh one replaces it a
+// moment later. A logged-in visitor sees the list straight away too: their unlocked contacts are marked as soon as the
+// server answers, instead of the whole page waiting for that answer.
+const COPY_CACHE="fiy-lists-v1", COPY_MAX_MS=3*24*3600*1000;
+function keepCopy(city,m,txt){
+  try{ if(!window.caches) return; caches.open(COPY_CACHE).then(c=>c.put("/fiy-copy/"+city+"_"+m,new Response(txt,{headers:{"Content-Type":"application/json"}}))).catch(()=>{}); }catch(e){}
+}
+async function savedCopy(city,m){
+  try{
+    if(!window.caches) return null;
+    const c=await caches.open(COPY_CACHE), r=await c.match("/fiy-copy/"+city+"_"+m);
+    if(!r) return null;
+    const d=JSON.parse(await r.text());
+    if(!d || !Array.isArray(d.listings) || !(Date.parse(d.builtAt)>Date.now()-COPY_MAX_MS)) return null;
+    return d;
+  }catch(e){ return null; }
+}
+async function loadPool(city,m,onPart){
   const u=getUser(), inn=!!(u && u.sessionToken);
   const mineP=inn ? fiy("search",{city,mode:m,onlyMine:true}) : null;
   if(mineP) mineP.catch(()=>{});
@@ -741,6 +760,7 @@ async function loadPool(city,m){
   try{ pub=await publicList(city,m); }
   catch(e){ return fiy("search",{city,mode:m}); }   // no file: the server sends everything, as before
   if(!mineP) return {listings:pub.listings};
+  if(onPart) try{ onPart({listings:pub.listings}); }catch(e){}
   let mine;
   try{ mine=await mineP; }
   catch(e){ if(e.message==="login") throw e; return fiy("search",{city,mode:m}); }
@@ -748,10 +768,10 @@ async function loadPool(city,m){
   (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=x; });
   return Object.assign({},mine,{listings:list});
 }
-function fetchPool(city,m){
+function fetchPool(city,m,onPart){
   const k=city+"|"+m, c=_cache[k];
   if(c && Date.now()-c.t<CACHE_MS) return c.p;
-  const p=loadPool(city,m).catch(e=>{ delete _cache[k]; throw e; });
+  const p=loadPool(city,m,onPart).catch(e=>{ delete _cache[k]; throw e; });
   _cache[k]={t:Date.now(),p};
   return p;
 }
@@ -762,20 +782,33 @@ async function reload(){
   clearTimeout(_applyT);
   pool=[]; matched=[]; _loading=true;
   res.innerHTML=`<div class="empty">Loading…</div>`; sum.textContent=""; document.getElementById("moreBtn").style.display="none";
-  try{
-    const city=document.getElementById("fCity").value;
-    if(CITY_DATA[city] && CITY_DATA[city].name!==CITY_NAME){ useCity(city); picked=[]; renderPicked(); }
-    const d=await fetchPool(city,m);
+  let early=false;
+  // fills the page with a list; a later (fresher / fuller) list keeps how far the visitor has scrolled through the cards
+  const fill=(d,full)=>{
     if(seq!==_reqSeq || m!==mode) return;   // the user has since toggled / changed city: a newer request owns the page
-    pool=d.listings||[]; if(getUser()) setPlan(d); else renderAccount();
+    pool=d.listings||[];
+    if(full){ if(getUser()) setPlan(d); else renderAccount(); }
     // (18-Nov, owner) a contact unlocked earlier arrives with its number -- shown straight away, no tap-and-wait
     pool.forEach(x=>{ if(x.unlocked && x.phone) phones[String(x.id)]=x.phone; });
     vocab=AREA_LIST.slice();
-    _loading=false; shown=PAGE; apply();
+    if(!early) shown=PAGE;
+    _loading=false; early=true; apply();
+  };
+  try{
+    const city=document.getElementById("fCity").value;
+    if(CITY_DATA[city] && CITY_DATA[city].name!==CITY_NAME){ useCity(city); picked=[]; renderPicked(); }
+    const live=fetchPool(city,m,part=>fill(part,false));
+    live.catch(()=>{});
+    // the copy kept from the last visit is shown while the fresh list is on its way
+    const copy=await savedCopy(city,m);
+    if(copy && !early) fill({listings:copy.listings},false);
+    const d=await live;
+    fill(d,true);
     fetchPool(city,m==="place"?"people":"place").catch(()=>{});   // get the other side ready so the toggle is instant
   }catch(e){
     if(seq!==_reqSeq) return;
     _loading=false;
+    if(early){ toast("Showing the listings saved earlier — couldn't refresh them just now.",5000); return; }
     if(e.message!=="login") res.innerHTML=`<div class="empty">Could not load the listings (${esc(e.message)}).<br><br><button class="btn btn-solid" onclick="reload()">Try again</button></div>`;
     else res.innerHTML=`<div class="empty">Log in to see the listings.<br><br><button class="btn btn-solid" onclick="showLogin()">Log in</button></div>`;
   }
@@ -783,7 +816,17 @@ async function reload(){
 
 // ---------- area picker (tap = list, typing = suggestions) ----------
 let ddIdx=-1, ddItems=[];
-function areaOpen(){ areaFilter(); }
+// (29-Nov, owner: "even after typing andheri i dont see areas popping up") on a phone the suggestions open BELOW the box,
+// where the keyboard often covers them: the box is moved near the top of the screen so the list is visible above the keyboard
+let _userBusy=false;
+["pointerdown","keydown","wheel","touchmove"].forEach(ev=>window.addEventListener(ev,()=>{ _userBusy=true; },{passive:true,once:true}));
+function areaRoom(){
+  const inp=document.getElementById("areaIn"); if(!inp || window.innerWidth>820) return;
+  const vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight, r=inp.getBoundingClientRect();
+  if(vh-r.bottom<220 || r.top<0) window.scrollBy({top:r.top-70,behavior:"smooth"});
+}
+function areaOpen(){ areaFilter(); setTimeout(areaRoom,350); }
+if(window.visualViewport) window.visualViewport.addEventListener("resize",()=>{ if(document.activeElement===document.getElementById("areaIn")) areaRoom(); });
 
 function areaWordsMatch(q,name){
   const qs=q.split(" ").filter(Boolean), ws=_aw(name).split(" ");
@@ -1459,6 +1502,9 @@ function pickCity(){
 function restoreScroll(){
   if(!_scrollBack) return; const y=_scrollBack; _scrollBack=null;
   if(localStorage.getItem("fiy_scroll_to")) return;   // a return from payment scrolls to its own post
+  // (29-Nov, owner: "i type some area and the search bar doesn't pop up options") the page used to jump back to the old
+  // scroll position when the listings arrived -- even while the visitor was typing an area, carrying the list off screen
+  if(_userBusy || document.activeElement===document.getElementById("areaIn")) return;
   requestAnimationFrame(()=>window.scrollTo(0,y));
 }
 
