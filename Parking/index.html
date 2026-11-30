@@ -119,7 +119,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-off
 .sig.red{background:#b91c1c}
 .sig.grey{background:#6b7280}
 .sig .big{font-size:30px;font-weight:800;letter-spacing:.02em}
-.sig .car{font-size:34px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.16);border-radius:12px;padding:8px 10px;margin:14px 0 6px;font-family:ui-monospace,Menlo,monospace}
+.sig .car{font-size:26px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.16);border-radius:12px;padding:8px 10px;margin:14px 0 6px;font-family:ui-monospace,Menlo,monospace}
 .sig .clock{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:6px}
 .sig.green::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:sweep 2.2s linear infinite}
 @keyframes sweep{to{left:120%}}
@@ -140,6 +140,17 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 .scrollx{overflow-x:auto}
 .foot{text-align:center;color:var(--ink3);font-size:12px;padding:16px 0 8px}
 .hide{display:none!important}
+.lead{font-size:12px;line-height:1.4}
+.sig .gate{font-size:17px;font-weight:800;background:rgba(255,255,255,.2);border-radius:10px;padding:8px 10px;margin-top:10px}
+.sig .spotbig{font-size:46px;font-weight:800;line-height:1.05;margin-top:14px}
+.sig .spotbig span{display:block;font-size:13px;letter-spacing:.25em;opacity:.85;font-weight:700}
+.sig .valid{margin-top:8px;font-weight:700;background:rgba(0,0,0,.15);border-radius:8px;padding:6px}
+.mapview{position:fixed;inset:0;z-index:55;background:var(--bg);display:none;flex-direction:column}
+.mapview.show{display:flex}
+.mapview .head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+#map{flex:1;min-height:200px}
+.mapview .foot2{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--border)}
+.pin{font-size:34px;line-height:34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
 .ad{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;background:var(--pri-bg);color:var(--pri2);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-weight:700}
 .ad b{font-size:26px;font-weight:800}
 .ad span{flex-basis:100%;font-size:13px;font-weight:600}
@@ -168,18 +179,28 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <!-- ================= FIND ================= -->
 <section class="view on" id="v-find">
   <div class="card">
-    <h2>Park inside a society near you</h2>
+    <h2>Park inside a society nearby</h2>
     <div class="ad"><b>₹10</b>/hour<span>First hour ₹40, then just ₹10 an hour</span></div>
-    <p class="muted">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
+    <p class="muted lead">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
     <label class="f" for="fFromD">Start</label>
     <div class="dt"><input type="date" id="fFromD" onchange="startChanged()"><div class="tp" id="fFromT"></div></div>
     <label class="f" for="fToD">End</label>
     <div class="dt"><input type="date" id="fToD" onchange="timesChanged()"><div class="tp" id="fToT"></div></div>
     <div class="err" id="timeErr"></div>
-    <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Find societies near me</button>
+    <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Nearby Societies</button>
+    <!-- (30-Nov, owner) "seekers might want to book beforehand, even before reaching that area. hence, lets them actually put a
+         pin on map, or type society name manually" -->
+    <div class="row" style="margin-top:8px">
+      <button class="btn btn-ghost grow" onclick="openMap()">🗺️ Pin on map</button>
+      <button class="btn btn-ghost grow" onclick="openNameSearch()">🔎 Society name</button>
+    </div>
+    <div id="nameBox" class="hide" style="margin-top:10px">
+      <input type="text" id="nameIn" placeholder="Type the society's name or area" oninput="nameFilter()" autocomplete="off">
+      <div id="nameList"></div>
+    </div>
   </div>
   <div class="card hide" id="socCard">
-    <h3 id="socTitle">Societies within 500 m</h3>
+    <h3 id="socTitle">Nearby societies</h3>
     <div id="socList"></div>
   </div>
   <div class="card hide" id="spotCard">
@@ -252,7 +273,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 30-Nov-PK07</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 30-Nov-PK08</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -276,6 +297,13 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   </div>
 </div>
 
+<!-- pick a place on the map (OpenStreetMap through Leaflet: free, no key) -->
+<div class="mapview" id="mapView">
+  <div class="head"><button class="btn btn-ghost btn-sm" onclick="closeMap()">← Back</button><b class="grow">Tap the map to drop a pin</b></div>
+  <div id="map"></div>
+  <div class="foot2"><p class="muted" id="mapMsg" style="margin-bottom:8px">Blue dots are societies on FlatKhoj Parking. Tap one to open it, or drop a pin where you'll be.</p>
+    <button class="btn btn-solid btn-block" id="mapGo" onclick="usePin()" disabled>Show societies near this pin</button></div>
+</div>
 <div class="backdrop" id="backdrop" onclick="closeSheets()"></div>
 <div class="sheet" id="loginSheet" role="dialog" aria-label="Log in">
   <div id="lg1">
@@ -469,7 +497,7 @@ function getTimes(){
   if(b-a>MAX_HOURS*3600e3) throw new Error("A booking can be at most 3 days long.");
   return {from:a.toISOString(), to:b.toISOString()};
 }
-let _lastLoc=null, _radius=500;
+let _lastLoc=null, _radius=50000, _locLabel="you";
 function timesChanged(){
   $("timeErr").textContent=""; showPrice();
   try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
@@ -481,35 +509,83 @@ function findNear(){
   if(!navigator.geolocation){ $("timeErr").textContent="Your browser can't share your location."; return; }
   const btn=$("locBtn"); busy(btn,true,"Finding your location…");
   navigator.geolocation.getCurrentPosition(p=>{
-    busy(btn,false); _lastLoc={lat:p.coords.latitude,lng:p.coords.longitude}; _radius=500; loadNear();
+    busy(btn,false); _lastLoc={lat:p.coords.latitude,lng:p.coords.longitude}; _locLabel="you"; loadNear();
   },e=>{
     busy(btn,false);
-    $("timeErr").innerHTML="Couldn't get your location. Please allow location for this site, then try again."+(e&&e.code===1?" (Location permission was refused.)":"");
+    $("timeErr").innerHTML="Couldn't get your location. Please allow location for this site, or use <b>Pin on map</b> / <b>Society name</b>."+(e&&e.code===1?" (Location permission was refused.)":"");
   },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
 async function loadNear(){
   let t; try{ t=getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
   $("socCard").classList.remove("hide"); $("spotCard").classList.add("hide"); curSoc=null;
-  $("socTitle").textContent=`Societies within ${_radius>=1000?_radius/1000+" km":_radius+" m"}`;
+  $("socTitle").textContent=_locLabel==="you"?"Societies nearest to you":"Societies nearest to your pin";
   $("socList").innerHTML='<p class="muted"><span class="spin"></span> Looking for spots…</p>';
+  $("socCard").scrollIntoView({behavior:"smooth",block:"start"});
   try{
     const d=await pk("near",{..._lastLoc,..._ifRadius(),...t},false);
-    if(!d.societies.length){
-      const near=(d.nearest||[]).map(s=>`${esc(s.name)} (${s.dist>=1000?(s.dist/1000).toFixed(1)+" km":s.dist+" m"})`).join(", ");
-      $("socList").innerHTML=`<p>No society on FlatKhoj Parking within ${_radius>=1000?_radius/1000+" km":_radius+" m"} of you yet.</p>`+
-        (near?`<p class="muted" style="margin-top:6px">Nearest: ${near}</p>`:"")+
-        (_radius<2000?`<button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="_radius=2000;loadNear()">Show societies within 2 km</button>`:"");
-      return;
-    }
+    if(!d.societies.length){ $("socList").innerHTML='<p>No society on FlatKhoj Parking near here yet.</p>'; return; }
+    // (30-Nov, owner) "list of societies in order of how far they are ... and also show how many spots are available there"
     $("socList").innerHTML=d.societies.map(s=>`
       <div class="soc" onclick="openSociety(${s.id})" role="button" tabindex="0">
-        <div class="grow"><div class="n">${esc(s.name)}</div><div class="muted">${s.dist} m away${s.address?" · "+esc(s.address):""}</div></div>
+        <div class="grow"><div class="n">${esc(s.name)}</div><div class="muted">${fDist(s.dist)} away${s.address?" · "+esc(s.address):""}</div></div>
         <div style="text-align:right">${s.available>0?`<span class="badge b-green">${s.available} spot${s.available>1?"s":""} free</span><div class="muted" style="margin-top:4px">${rs(s.price)}</div>`
           :s.close>0?`<span class="badge b-amber">${s.close} close option${s.close>1?"s":""}</span>`:`<span class="badge b-grey">None free</span>`}</div>
       </div>`).join("");
   }catch(e){ $("socList").innerHTML=`<p class="err">${esc(e.message)}</p>`; }
 }
 function _ifRadius(){ return {radius:_radius}; }
+function fDist(m){ return m>=1000?(m/1000).toFixed(m>=10000?0:1)+" km":m+" m"; }
+
+// ---------- society name ----------
+async function openNameSearch(){
+  const box=$("nameBox"); box.classList.toggle("hide"); if(box.classList.contains("hide")) return;
+  $("nameIn").focus(); if(!SOCS.length){ try{ SOCS=(await pk("societies",{},false)).societies; }catch(e){} } nameFilter();
+}
+function nameFilter(){
+  const q=$("nameIn").value.trim().toLowerCase();
+  const list=SOCS.filter(s=>!q || (s.name+" "+(s.address||"")).toLowerCase().includes(q)).slice(0,12);
+  $("nameList").innerHTML=list.length?list.map(s=>`<div class="soc" onclick="pickSociety(${s.id})" role="button" tabindex="0"><div class="grow"><div class="n">${esc(s.name)}</div><div class="muted">${esc(s.address||"")}</div></div><span class="muted">›</span></div>`).join("")
+    :'<p class="muted" style="margin-top:8px">No society by that name on FlatKhoj Parking yet.</p>';
+}
+function pickSociety(id){ $("nameBox").classList.add("hide"); openSociety(id); }
+
+// ---------- pin on the map (Leaflet + OpenStreetMap, loaded only when opened) ----------
+let _map=null, _pinMk=null, _pin=null, _lfLoad=null;
+function loadLeaflet(){
+  if(window.L) return Promise.resolve();
+  if(_lfLoad) return _lfLoad;
+  _lfLoad=new Promise((ok,bad)=>{
+    const c=document.createElement("link"); c.rel="stylesheet"; c.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(c);
+    const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; sc.onload=ok;
+    sc.onerror=()=>{ _lfLoad=null; bad(new Error("Couldn't load the map. Please check your connection.")); }; document.head.appendChild(sc);
+  });
+  return _lfLoad;
+}
+async function openMap(){
+  try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
+  $("mapView").classList.add("show"); document.body.style.overflow="hidden";
+  try{ await loadLeaflet(); }catch(e){ $("mapMsg").textContent=e.message; return; }
+  if(!SOCS.length){ try{ SOCS=(await pk("societies",{},false)).societies; }catch(e){} }
+  const c=_pin||_lastLoc||{lat:19.076,lng:72.8777};   // Mumbai until we know better
+  if(!_map){
+    _map=L.map("map",{zoomControl:true}).setView([c.lat,c.lng],_pin||_lastLoc?15:12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(_map);
+    _map.on("click",e=>dropPin(e.latlng.lat,e.latlng.lng));
+    SOCS.filter(s=>s.lat!=null).forEach(s=>{
+      L.circleMarker([s.lat,s.lng],{radius:9,color:"#fff",weight:2,fillColor:"#1d4ed8",fillOpacity:1}).addTo(_map)
+        .bindTooltip(s.name).on("click",ev=>{ L.DomEvent.stopPropagation(ev); closeMap(); openSociety(s.id); });
+    });
+  }
+  setTimeout(()=>_map.invalidateSize(),60);
+}
+function dropPin(lat,lng){
+  _pin={lat,lng};
+  const icon=L.divIcon({className:"",html:'<div class="pin">📍</div>',iconSize:[34,34],iconAnchor:[17,34]});
+  if(_pinMk) _pinMk.setLatLng([lat,lng]); else _pinMk=L.marker([lat,lng],{icon,draggable:true}).addTo(_map).on("dragend",e=>{ const p=e.target.getLatLng(); _pin={lat:p.lat,lng:p.lng}; });
+  $("mapGo").disabled=false;
+}
+function usePin(){ if(!_pin) return; _lastLoc={..._pin}; _locLabel="pin"; closeMap(); loadNear(); }
+function closeMap(){ $("mapView").classList.remove("show"); document.body.style.overflow=""; }
 function backToSocieties(){ curSoc=null; $("spotCard").classList.add("hide"); if(_lastLoc) loadNear(); else $("socCard").classList.add("hide"); }
 async function openSociety(id){
   let t; try{ t=getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
@@ -656,13 +732,19 @@ async function refreshPass(){
   if(!passId) return;
   let d; try{ d=await pk("pass",{bookingId:passId}); }catch(e){ if(e.message!=="login") $("passErr").textContent=e.message; return; }
   const b=d.booking, sig=$("sig"); $("passCode").textContent="Booking "+b.code;
-  const head={green:["green",'<span class="pulse"></span>PAID — LET IN'],early:["amber","NOT YET"],ended:["grey","BOOKING ENDED"],overstay:["red","PLEASE MOVE YOUR CAR"],unpaid:["red","NOT PAID"],nocar:["red","CHOOSE YOUR CAR"]}[d.state]||["grey",d.state];
+  // (30-Nov, owner) "when a seeker pays, the green pass is visible and it shows Show this green pass at the gate. it should
+  // show the parking spot number so that guard can guide where the spot is" -- paid = green, also before the booked time
+  const head={green:["green",'<span class="pulse"></span>PAID'],early:["green",'<span class="pulse"></span>PAID'],ended:["grey","BOOKING ENDED"],overstay:["red","PLEASE MOVE YOUR CAR"],unpaid:["red","NOT PAID"],nocar:["red","CHOOSE YOUR CAR"]}[d.state]||["grey",d.state];
   sig.className="sig "+head[0];
+  const paid=d.state==="green"||d.state==="early";
   sig.innerHTML=`<div class="big">${head[1]}</div>
+    ${paid?`<div class="gate">Show this green pass at the gate</div>`:""}
+    <div class="spotbig"><span>SPOT</span>${esc(b.spot.code)}</div>
+    ${b.spot.hint?`<div style="font-weight:700;margin-top:2px">${esc(b.spot.hint)}</div>`:""}
     <div class="car">${esc(b.car||"— — —")}</div>
-    <div style="font-weight:700">${esc(b.society.name)} · Spot ${esc(b.spot.code)}</div>
+    <div style="font-weight:700">${esc(b.society.name)}</div>
     <div>${esc(fWhen(b.from,b.to))}</div>
-    ${d.state==="early"?`<div style="margin-top:6px">The pass turns green at ${esc(fTime(d.opensAt))}</div>`:""}
+    ${d.state==="early"?`<div class="valid">Valid from ${esc(fDay(d.opensAt))} ${esc(fTime(d.opensAt))}</div>`:""}
     ${d.state==="overstay"?`<div style="margin-top:8px;font-weight:700">Your booking has ended and the spot's owner needs it. Please move your car now. Extra time is charged at ₹${d.overstayRate} an hour (2× the rate) on your next booking.</div>`:""}
     <div class="clock" id="passClock"></div>`;
   tickClock();
