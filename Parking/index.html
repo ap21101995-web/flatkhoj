@@ -497,7 +497,7 @@ function getTimes(){
   if(b-a>MAX_HOURS*3600e3) throw new Error("A booking can be at most 3 days long.");
   return {from:a.toISOString(), to:b.toISOString()};
 }
-let _lastLoc=null, _radius=50000, _locLabel="you";
+let _lastLoc=null, _radius=50000, _locLabel="you", _nearSeq=0;
 function timesChanged(){
   $("timeErr").textContent=""; showPrice();
   try{ getTimes(); }catch(e){ $("timeErr").textContent=e.message; return; }
@@ -522,7 +522,8 @@ async function loadNear(){
   $("socList").innerHTML='<p class="muted"><span class="spin"></span> Looking for spots…</p>';
   $("socCard").scrollIntoView({behavior:"smooth",block:"start"});
   try{
-    const d=await pk("near",{..._lastLoc,..._ifRadius(),...t},false);
+    const my=++_nearSeq, d=await pk("near",{..._lastLoc,..._ifRadius(),...t},false);
+    if(my!==_nearSeq) return;   // a newer search (other place / time) owns the list
     if(!d.societies.length){ $("socList").innerHTML='<p>No society on FlatKhoj Parking near here yet.</p>'; return; }
     // (30-Nov, owner) "list of societies in order of how far they are ... and also show how many spots are available there"
     $("socList").innerHTML=d.societies.map(s=>`
