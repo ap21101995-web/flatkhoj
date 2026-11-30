@@ -126,6 +126,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-off
 .pulse{display:inline-block;width:12px;height:12px;border-radius:50%;background:#fff;margin-right:8px;animation:pl 1s ease-in-out infinite}
 @keyframes pl{50%{opacity:.25;transform:scale(.7)}}
 .pass .info{padding:14px 16px}
+.pass .sig,.pass .info,.pass .head{flex-shrink:0}   /* PK08: the green pass never gets squashed on a short screen */
 .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border)}
 .kv:first-child{border-top:none}
 .kv span:first-child{color:var(--ink3)}
