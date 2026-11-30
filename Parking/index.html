@@ -7,23 +7,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#1d4ed8">
 <title>FlatKhoj Parking — Book a society parking spot</title>
 <meta name="description" content="Park inside a society near you: residents share their parking spot when it is empty, you book it by the hour and pay online.">
 <meta property="og:title" content="FlatKhoj Parking">
 <meta property="og:description" content="Book an empty society parking spot near you by the hour.">
 <meta property="og:url" content="https://flatkhoj.com/Parking/">
 <link rel="canonical" href="https://flatkhoj.com/Parking/">
-<link rel="icon" href="/icon-fiy-192.png">
+<!-- (30-Nov, owner) "have a different logo and color since FIY also has same logo and color theme. i want to have the app
+     like structure for this also in my phone": own parking-sign logo (blue + amber), own installable app -->
+<link rel="manifest" href="/Parking/manifest.json">
+<link rel="icon" href="/Parking/favicon-parking.png">
+<link rel="apple-touch-icon" href="/Parking/apple-touch-parking.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FK Parking">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#fff; --bg2:#f4f6f5; --bg3:#e9eeec; --ink:#141414; --ink2:#444; --ink3:#7a7f7d; --border:#e1e6e4;
-  --pri:#0f766e; --pri-bg:#e6f4f2; --pri2:#115e59; --red:#c62828; --red-bg:#fdecea; --amber:#a15c07; --amber-bg:#fef3e2;
+  --pri:#1d4ed8; --pri-bg:#e8efff; --pri2:#1e3a8a; --acc:#f59e0b; --red:#c62828; --red-bg:#fdecea; --amber:#a15c07; --amber-bg:#fef3e2;
   --green:#15803d; --green-bg:#e8f7ee; --radius:14px; --font:'Plus Jakarta Sans',system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--bg2)}
+.mark{width:30px;height:30px;flex:0 0 30px;display:block}
+.logo{display:flex;align-items:center;gap:8px}
+.install{border:none;background:var(--acc);color:#1f1300;border-radius:999px;padding:7px 12px;font-weight:800;cursor:pointer;font-size:13px}
+.ad{border-left:4px solid var(--acc)}
 body{font-family:var(--font);color:var(--ink);min-height:100vh;padding-bottom:calc(76px + env(safe-area-inset-bottom));font-size:15px;line-height:1.45}
 a{color:var(--pri)}
 button,input,select,textarea{font-family:var(--font);font-size:15px}
@@ -146,8 +158,9 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="/Parking/">FlatKhoj <b>Parking</b></a>
+  <a class="logo" href="/Parking/"><svg class="mark" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="#1d4ed8"/><path fill="#fff" fill-rule="evenodd" d="M168 118h94a92 92 0 0 1 0 184h-26v70h-68zM236 168h26a42 42 0 0 1 0 84h-26z"/><rect x="150" y="398" width="212" height="32" rx="16" fill="#f59e0b"/></svg><span>FlatKhoj <b>Parking</b></span></a>
   <span class="sp"></span>
+  <button class="install hide" id="installBtn" onclick="installApp()">Install app</button>
   <button class="acct" id="acctBtn" onclick="acctClick()">Log in</button>
 </header>
 
@@ -229,6 +242,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
     <button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="admRun(true)">Make payouts now (week ended last Sunday)</button>
     <div class="okmsg" id="admRunMsg"></div>
   </div>
+  <div class="card hide" id="admOvCard"><h3>Overstays</h3><p class="muted">Cars that stayed after their booking. The extra time (₹20 an hour, 2× the rate) is added to the booker's next booking. You can waive it.</p><div id="admOv"></div></div>
   <div class="card hide" id="admRefCard"><h3>Refunds needed</h3><p class="muted">Paid after the 20-minute hold ran out, and someone else had taken that time. Refund them in Cashfree, then tick them off here.</p><div id="admRefunds"></div></div>
   <div class="card">
     <div class="row"><h3 class="grow">Societies</h3><button class="btn btn-solid btn-sm" onclick="admEdit(null)">+ Add society</button></div>
@@ -238,7 +252,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 29-Nov-PK06</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 30-Nov-PK07</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -514,7 +528,7 @@ async function openSociety(id){
         <div class="row"><div class="grow"><span class="code">Spot ${esc(s.code)}</span> ${i===0?'<span class="badge b-pri">Best match</span>':""}
           ${s.hint?`<div class="muted">${esc(s.hint)}</div>`:""}</div>
           <button class="btn btn-solid btn-sm" onclick="startBook(${k})">Book ${rs(d.price)}</button></div>
-        <div class="muted" style="margin-top:6px">Free from ${esc(fTime(s.freeFrom))} till ${esc(fDay(s.freeTo)===fDay(s.freeFrom)?fTime(s.freeTo):fDay(s.freeTo)+" "+fTime(s.freeTo))} (${fHours(s.freeHours)})</div>
+        <div class="muted" style="margin-top:6px">✓ Free for your whole time</div>
       </div>`; }).join("");
     } else html+='<p style="margin-top:10px">No spot is free for exactly this time.</p>';
     // (owner, PK04/05) close options: starts a bit later, ends early, or only part of the time (never earlier than asked)
@@ -545,12 +559,13 @@ let _opts=[];
 function startBook(k){
   const o=_opts[k]; if(!o) return;
   if(!getUser()) return showLogin(()=>startBook(k));
-  const code=esc(o.code), price=o.price, t={from:o.from,to:o.to}, h=hoursOf(Date.parse(o.to)-Date.parse(o.from)), spotId=k;
+  const code=esc(o.code), dues=Number((ME&&ME.dues)||0), price=o.price+dues, t={from:o.from,to:o.to}, h=hoursOf(Date.parse(o.to)-Date.parse(o.from)), spotId=k;
   const cars=(ME&&ME.cars)||[];
   $("bookSheet").innerHTML=`
     <h2>Book spot ${code}</h2>
     <p class="muted">${esc(fWhen(t.from,t.to))}</p>
-    <p class="muted">${rs(price)} = ${priceText(h)}</p>
+    <p class="muted">${rs(o.price)} = ${priceText(h)}</p>
+    ${dues?`<p class="err">+ ${rs(dues)} for extra time your car stayed after an earlier booking (charged at 2× the hourly rate). Total ${rs(price)}.</p>`:""}
     <label class="f">Which car?</label>
     <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
     <div class="row" style="margin-top:8px"><input type="text" id="bkCarIn" class="grow" placeholder="Add a car, e.g. MH02AB1234" autocapitalize="characters"><button class="btn btn-ghost" onclick="addCar('bkCarIn','bkErr',true)">Add</button></div>
@@ -598,16 +613,18 @@ async function afterPayment(orderId){
 function renderBookings(){
   const el=$("bookList");
   if(!getUser()){ el.innerHTML='<p class="muted">Log in to see your bookings.</p><button class="btn btn-solid" style="margin-top:10px" onclick="showLogin(()=>tab(\'book\'))">Log in</button>'; return; }
-  const bs=(ME&&ME.bookings)||[];
-  if(!bs.length){ el.innerHTML='<p class="muted">No bookings yet. Go to Find to book a spot.</p>'; return; }
+  const bs=(ME&&ME.bookings)||[], dues=Number((ME&&ME.dues)||0);
+  const duesNote=dues?`<p class="err" style="margin-bottom:8px">${rs(dues)} for extra time after an earlier booking will be added to your next booking.</p>`:"";
+  if(!bs.length){ el.innerHTML=duesNote+'<p class="muted">No bookings yet. Go to Find to book a spot.</p>'; return; }
   const now=Date.now();
   el.innerHTML=bs.slice().sort((a,b)=>Date.parse(a.from)-Date.parse(b.from)).map(b=>{
     const live=now>=Date.parse(b.from)-30*60e3 && now<=Date.parse(b.to), past=now>Date.parse(b.to);
-    const tag=b.status==="refund_needed"?'<span class="badge b-amber">Refund due</span>':past?'<span class="badge b-grey">Finished</span>':live?'<span class="badge b-green">Active now</span>':'<span class="badge b-pri">Upcoming</span>';
+    const tag=b.overstay==="open"?'<span class="badge b-red">Move your car now</span>':b.status==="refund_needed"?'<span class="badge b-amber">Refund due</span>':past?'<span class="badge b-grey">Finished</span>':live?'<span class="badge b-green">Active now</span>':'<span class="badge b-pri">Upcoming</span>';
     return `<div class="list-row" ${b.status==="paid"?`onclick="openPass(${b.id})" style="cursor:pointer"`:""}>
       <div class="grow"><b>${esc(b.society&&b.society.name)}</b> · Spot ${esc(b.spot&&b.spot.code)}<div class="muted">${esc(fWhen(b.from,b.to))} · ${esc(b.car||"")} · ${rs(b.amount)}</div></div>
       <div>${tag}${b.status==="paid"&&!past?'<div><button class="btn btn-solid btn-sm" style="margin-top:6px">Pass</button></div>':""}</div></div>`;
   }).join("");
+  if(duesNote) el.innerHTML=duesNote+el.innerHTML;
 }
 function renderCars(){
   const el=$("carList"); const cs=(ME&&ME.cars)||[];
@@ -639,13 +656,14 @@ async function refreshPass(){
   if(!passId) return;
   let d; try{ d=await pk("pass",{bookingId:passId}); }catch(e){ if(e.message!=="login") $("passErr").textContent=e.message; return; }
   const b=d.booking, sig=$("sig"); $("passCode").textContent="Booking "+b.code;
-  const head={green:["green",'<span class="pulse"></span>PAID — LET IN'],early:["amber","NOT YET"],ended:["grey","BOOKING ENDED"],unpaid:["red","NOT PAID"],nocar:["red","CHOOSE YOUR CAR"]}[d.state]||["grey",d.state];
+  const head={green:["green",'<span class="pulse"></span>PAID — LET IN'],early:["amber","NOT YET"],ended:["grey","BOOKING ENDED"],overstay:["red","PLEASE MOVE YOUR CAR"],unpaid:["red","NOT PAID"],nocar:["red","CHOOSE YOUR CAR"]}[d.state]||["grey",d.state];
   sig.className="sig "+head[0];
   sig.innerHTML=`<div class="big">${head[1]}</div>
     <div class="car">${esc(b.car||"— — —")}</div>
     <div style="font-weight:700">${esc(b.society.name)} · Spot ${esc(b.spot.code)}</div>
     <div>${esc(fWhen(b.from,b.to))}</div>
     ${d.state==="early"?`<div style="margin-top:6px">The pass turns green at ${esc(fTime(d.opensAt))}</div>`:""}
+    ${d.state==="overstay"?`<div style="margin-top:8px;font-weight:700">Your booking has ended and the spot's owner needs it. Please move your car now. Extra time is charged at ₹${d.overstayRate} an hour (2× the rate) on your next booking.</div>`:""}
     <div class="clock" id="passClock"></div>`;
   tickClock();
   const cars=(ME&&ME.cars)||[];
@@ -733,7 +751,8 @@ async function openSpot(id){
     <button class="btn btn-solid btn-block" style="margin-top:12px" id="vacSave" onclick="saveVac()">Mark as vacant</button>
     <div class="err" id="vacErr"></div>
   </div>
-  <div class="card"><h3>Upcoming bookings</h3>${d.bookings.length?d.bookings.map(b=>`<div class="list-row"><div class="grow">${esc(fWhen(b.from,b.to))}<div class="muted">${esc(b.car||"")}${b.in?" · parked":""}${b.out?" · left":""}</div></div>${b.earn!=null?`<b>${rs(b.earn)}</b>`:""}</div>`).join(""):'<p class="muted">No bookings yet.</p>'}</div>
+  <div class="card"><h3>Bookings</h3>${d.bookings.length?d.bookings.map(bookingRowOwner).join(""):'<p class="muted">No bookings yet.</p>'}
+    <p class="muted" style="margin-top:8px">The booker's number isn't shared. If their car is still in your spot after the booking ends, tap "Car still in my spot" to get their number and call them.</p></div>
   ${owner?`<div class="card"><h3>Co-owners</h3><p class="muted">Add your family members' numbers. They can mark this spot vacant and see the wallet. Payouts always go to your UPI ID.</p>
     <div id="famList">${d.members.length?d.members.map(m=>`<div class="list-row"><div class="grow"><b>+91 ${esc(m.phone)}</b> <span class="muted">${esc(m.name||"")}</span></div><button class="btn btn-red btn-sm" onclick="famRemove('${esc(m.phone)}')">Remove</button></div>`).join(""):'<p class="muted">None added.</p>'}</div>
     <div class="row" style="margin-top:10px"><input type="tel" id="famPhone" class="grow" inputmode="numeric" maxlength="10" placeholder="Mobile number"><input type="text" id="famName" class="grow" placeholder="Name (optional)"></div>
@@ -744,6 +763,29 @@ async function openSpot(id){
   mountClock("voFromT"); mountClock("voToT"); mountClock("vwFromT",540); mountClock("vwToT",1140);
   const a=nextSlot(Date.now()); writeDT("voFromD","voFromT",a); writeDT("voToD","voToT",new Date(a.getTime()+8*3600e3));
   loadWallet();   // (29-Nov, owner) every co-owner sees the wallet too
+}
+// (30-Nov, owner) "never share numbers of the person who is seeking the spot with the person whose spot has been taken ...
+// it might happen that the seeker hasn't vacated his car on time and the spot owner has arrived. in such a scenario, spot
+// owner should see option to select spot till occupied, and then portal gives away number of this seeker"
+function bookingRowOwner(b){
+  const o=b.overstay;
+  let act="";
+  if(o&&o.status==="open") act=`<div class="gres no" style="margin-top:8px"><div style="font-weight:800">Car still in your spot</div>
+      <div style="margin:6px 0">Call the booker: <a style="color:#fff;font-weight:800" href="tel:+91${esc(o.phone)}">+91 ${esc(o.phone)}</a></div>
+      <button class="btn btn-block" style="background:#fff;color:#b91c1c" onclick="overstayLeft(${b.id},this)">The car has left now</button></div>`;
+  else if(o&&o.minutes!=null) act=`<div class="muted">Car left ${o.minutes} min late${o.minutes?" · the booker is charged for the extra time":""}</div>`;
+  else if(b.ended) act=`<button class="btn btn-red btn-sm" style="margin-top:6px" onclick="overstayReport(${b.id},this)">Car still in my spot</button>`;
+  return `<div class="list-row" style="display:block"><div class="row"><div class="grow">${esc(fWhen(b.from,b.to))}<div class="muted">${esc(b.car||"")}${b.ended?" · ended":""}</div></div>${b.earn!=null?`<b>${rs(b.earn)}</b>`:""}</div>${act}</div>`;
+}
+async function overstayReport(id,btn){
+  busy(btn,true,"");
+  try{ await pk("overstay_report",{bookingId:id}); toast("Call the booker and ask them to move the car. Tap 'The car has left now' when it's gone.",6000); openSpot(curSpotId); }
+  catch(e){ busy(btn,false); if(e.message!=="login") toast(e.message,5000); }
+}
+async function overstayLeft(id,btn){
+  busy(btn,true,"");
+  try{ const d=await pk("overstay_left",{bookingId:id}); toast(d.charge?`Noted: ${d.minutes} min extra. The booker will pay for it with their next booking.`:"Noted.",6000); openSpot(curSpotId); }
+  catch(e){ busy(btn,false); if(e.message!=="login") toast(e.message,5000); }
 }
 let _vk="once";
 function vacKind(k){ _vk=k; $("vkOnce").classList.toggle("on",k==="once"); $("vkWeek").classList.toggle("on",k==="weekly"); $("vfOnce").classList.toggle("hide",k!=="once"); $("vfWeek").classList.toggle("hide",k!=="weekly"); }
@@ -826,12 +868,15 @@ async function admLoad(){
   $("admPayouts").innerHTML=ADM.payoutsDue.length?ADM.payoutsDue.map(p=>`<div class="list-row"><div class="grow"><b>${rs(p.amount)}</b> to +91 ${esc(p.phone)} · ${p.bookings} booking(s)<div class="muted">Week ending ${esc(p.week)} · UPI: ${p.upi?`<b>${esc(p.upi)}</b>`:'<span style="color:var(--red)">not added yet</span>'}</div>
       <div class="row" style="margin-top:6px"><input type="text" id="utr${p.id}" class="grow" placeholder="UPI reference no."><button class="btn btn-solid btn-sm" onclick="admPaid(${p.id})">Mark paid</button></div></div></div>`).join(""):'<p class="muted">Nothing to pay right now.</p>';
   $("admRefCard").classList.toggle("hide",!ADM.refunds.length);
+  const ov=ADM.overstays||[]; $("admOvCard").classList.toggle("hide",!ov.length);
+  $("admOv").innerHTML=ov.map(o=>`<div class="list-row"><div class="grow"><b>+91 ${esc(o.phone)}</b> · ${o.status==="open"?"car still there":`${o.minutes} min extra · ${rs(o.charge)} due`}<div class="muted">Reported ${esc(fDay(o.reportedAt))} ${esc(fTime(o.reportedAt))} by +91 ${esc(o.reportedBy)}</div></div><button class="btn btn-ghost btn-sm" onclick="admWaive(${o.id})">Waive</button></div>`).join("");
   $("admRefunds").innerHTML=ADM.refunds.map(r=>`<div class="list-row"><div class="grow"><b>${rs(r.amount)}</b> · +91 ${esc(r.phone)}<div class="muted">Order ${esc(r.order_id)}</div></div><button class="btn btn-ghost btn-sm" onclick="admRefunded(${r.id})">Refunded</button></div>`).join("");
   $("admSocs").innerHTML=ADM.societies.length?ADM.societies.map(s=>`<div class="list-row"><div class="grow"><b>${esc(s.name)}</b> ${s.active?"":'<span class="badge b-grey">Hidden</span>'}<div class="muted">${s.spots} spots · ${s.claimed} claimed</div></div>
       <button class="btn btn-ghost btn-sm" onclick="admEdit(${s.id})">Open</button></div>`).join(""):'<p class="muted">No societies yet. Add the first one.</p>';
   $("admRecent").innerHTML=ADM.recent.length?`<table class="t"><tr><th>When</th><th>Society</th><th>Car</th><th>₹</th><th>Status</th></tr>${ADM.recent.map(b=>`<tr><td>${esc(fWhen(b.starts_at,b.ends_at))}</td><td>${esc(b.society)}</td><td>${esc(b.car_number)}</td><td>${rs(b.amount)}</td><td>${esc(b.status==="paid"?(b.settled?"paid · received":"paid · awaiting Cashfree"):b.status)}</td></tr>`).join("")}</table>`:'<p class="muted">No bookings yet.</p>';
 }
 async function admPaid(id){ try{ await pk("adm_payout_paid",{payoutId:id,utr:$("utr"+id).value}); toast("Marked as paid."); admLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
+async function admWaive(id){ try{ await pk("adm_overstay_waive",{id}); admLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
 async function admRefunded(id){ try{ await pk("adm_refunded",{bookingId:id}); admLoad(); }catch(e){ if(e.message!=="login") toast(e.message); } }
 async function admRun(payoutsNow){ $("admRunMsg").textContent="Working…"; try{ const d=await pk("adm_run",{payoutsNow}); $("admRunMsg").textContent=`Checked ${d.checked} payment(s) with Cashfree${d.weekEnding?` · ${d.payouts} payout(s) made for the week ending ${d.weekEnding}`:""}.`; admLoad(); }catch(e){ $("admRunMsg").textContent=""; if(e.message!=="login") toast(e.message); } }
 function parseLatLng(v){
@@ -917,6 +962,21 @@ async function admMap(id){
   if(["book","spot","admin"].includes(h)) tab(h);
 })();
 window.addEventListener("pageshow",e=>{ if(e.persisted){ const b=$("bkPay"); if(b) busy(b,false); } });
+// ---------- installable app (its own icon on the phone, opens full screen like an app) ----------
+let _installEvt=null;
+const _standalone=()=>window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true;
+const _ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); _installEvt=e; if(!_standalone()) $("installBtn").classList.remove("hide"); });
+window.addEventListener("appinstalled",()=>{ $("installBtn").classList.add("hide"); toast("FlatKhoj Parking is on your home screen."); });
+if(_ios && !_standalone()) $("installBtn").classList.remove("hide");
+async function installApp(){
+  if(_installEvt){ _installEvt.prompt(); try{ await _installEvt.userChoice; }catch(e){} _installEvt=null; $("installBtn").classList.add("hide"); return; }
+  $("bookSheet").innerHTML=`<h2>Install FlatKhoj Parking</h2>
+    <p class="muted" style="margin-top:6px">${_ios?"In Safari, tap the Share button, then <b>Add to Home Screen</b>.":"Open your browser menu (⋮) and tap <b>Install app</b> or <b>Add to Home screen</b>."}</p>
+    <button class="btn btn-solid btn-block" style="margin-top:14px" onclick="closeSheets()">OK</button>`;
+  openSheet("bookSheet");
+}
+if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/Parking/sw.js",{scope:"/Parking/"}).catch(()=>{}));
 </script>
 </body>
 </html>

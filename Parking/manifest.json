@@ -1,0 +1,16 @@
+{
+ "id": "/Parking/",
+ "name": "FlatKhoj Parking",
+ "short_name": "FK Parking",
+ "description": "Book an empty society parking spot near you by the hour, or earn from your own spot when it's empty.",
+ "start_url": "/Parking/",
+ "scope": "/Parking/",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#1d4ed8",
+ "theme_color": "#1d4ed8",
+ "icons": [
+  {"src": "/Parking/icon-parking-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+  {"src": "/Parking/icon-parking-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+ ]
+}
