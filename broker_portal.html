@@ -6,7 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FlatKhoj — Broker Data Portal</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- (01-Dec, owner: "broker portal doesn't open quickly") the Excel library is only needed for downloads: loaded
+     without holding up the page -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 :root {
@@ -140,7 +142,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 10-Nov-N6</span></div>
+    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 01-Dec-N7</span></div>
     <div style="display:flex;gap:10px;align-items:center">
       <select id="bpCity" class="filter-input" style="width:auto;flex:none;font-weight:700" onchange="bpCityChanged()" title="Which city's brokers and leads to show"><option value="mumbai">Mumbai</option><option value="pune">Pune</option><option value="bengaluru">Bengaluru</option><option value="hyderabad">Hyderabad</option><option value="delhi">Delhi</option><option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="jaipur">Jaipur</option><option value="kolkata">Kolkata</option><option value="chennai">Chennai</option><option value="indore">Indore</option><option value="nashik">Nashik</option><option value="ahmedabad">Ahmedabad</option></select>
       <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -214,13 +216,14 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="page" id="pg-allBrokers" style="display:none;max-width:1250px">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 10-Nov-N6 · click Gender / Requirement / Areas / Date to sort</span></div>
+        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 01-Dec-N7 · click Gender / Requirement / Areas / Date to sort</span></div>
         <div id="abNote" style="display:none;color:var(--red);font-size:12px;margin-bottom:6px"></div><div class="psub">Seekers still waiting for approval on the main site. "Brokers" shows who can get each one (area tagged, or already in their Potential Data, and not shared with them in the last 15 days) &mdash; remove anyone with &times;. Download Excel makes one file per broker and ticks the lead in their Potential Data. "Approve" approves the listing so that ONLY the brokers you kept receive it.</div>
       </div>
       <button class="btn btn-ghost" onclick="abBack()">&larr; Back to brokers</button>
     </div>
     <div class="search-row">
       <input class="filter-input" id="abSearchInput" placeholder="Search by number, requirement, or area..." oninput="abRender()">
+      <span id="abStamp" style="font-size:12px;color:var(--ink3);align-self:center"></span>
       <button class="btn btn-ghost" onclick="abLoad()">&#8635; Refresh</button>
     </div>
     <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px">
@@ -381,13 +384,26 @@ function logout(){
 tryRestoreSession();
 
 // ---------- Supabase REST helpers ----------
+// (01-Dec, owner: "when i open all brokers, it opens stale data many a times") every read goes to the database (never
+// the browser cache), and a read that fails is COUNTED in _bpErrs -- it used to come back as an empty list, so a lost
+// request looked exactly like "nothing new" and the page showed old / incomplete data without saying so
+let _bpErrs=0;
 async function supaGet(path){
-  let res=await fetch(`${SUPA_URL}/rest/v1/${path}`,{headers:{apikey:SUPA_KEY,Authorization:`Bearer ${authToken()}`,Prefer:"count=none"}});
-  if(res.status===401 && await refreshSession()){
-    res=await fetch(`${SUPA_URL}/rest/v1/${path}`,{headers:{apikey:SUPA_KEY,Authorization:`Bearer ${authToken()}`,Prefer:"count=none"}});
-  }
-  if(!res.ok){ console.error("supaGet failed:",path,res.status); return []; }
+  const go=()=>fetch(`${SUPA_URL}/rest/v1/${path}`,{cache:"no-store",headers:{apikey:SUPA_KEY,Authorization:`Bearer ${authToken()}`,Prefer:"count=none"}});
+  let res;
+  try{
+    res=await go();
+    if(res.status===401 && await refreshSession()) res=await go();
+    if(res.status>=500) res=await go();   // a passing server error: once more
+  }catch(e){ _bpErrs++; console.error("supaGet network error:",path,e); return []; }
+  if(!res.ok){ _bpErrs++; console.error("supaGet failed:",path,res.status); return []; }
   return res.json();
+}
+// runs fn over items, n at a time (instead of one after another)
+async function bpPool(items,n,fn){
+  const out=new Array(items.length); let i=0;
+  await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{ while(i<items.length){ const k=i++; out[k]=await fn(items[k],k); } }));
+  return out;
 }
 async function supaPatch(path, query, body){
   let res=await fetch(`${SUPA_URL}/rest/v1/${path}?${query}`,{method:"PATCH",headers:{apikey:SUPA_KEY,Authorization:`Bearer ${authToken()}`,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(body)});
@@ -431,8 +447,11 @@ function bpCityChanged(){
   if(document.getElementById("pg-allBrokers").style.display!=="none"){ abSelected=new Set(); abLoad(); }
   else { document.getElementById("pg-potentialData").style.display="none"; document.getElementById("pg-brokerList").style.display="block"; loadBrokerList(); }
 }
+let _blSeq=0;
 async function loadBrokerList(){
+  const my=++_blSeq;
   const brokers=await supaGet("brokers?portal_enabled=eq.true&select=id,name,phone,city,contacts_sent_this_month,contacts_per_month,billing_cycle_start,billing_cycle,is_active,subscription_status&order=name.asc");
+  if(my!==_blSeq) return;   // a newer load (city switch / back) owns the list
   allPortalBrokers=bpCityBrokers(brokers);
   renderBrokerList();
 }
@@ -679,7 +698,7 @@ async function bfMissingLeads(cutoffIso){
       seen.add(ph); todo.push(l);
     });
     if(!todo.length) return;
-    await abLoadPosted(todo);
+    Object.assign(abPostedMap, await abLoadPosted(todo));   // (01-Dec) abLoadPosted now returns the times instead of setting them
     for(const l of todo){
       const ph=abDigits(l.custom_contact_phone), g=l.gender_preference||"Undisclosed", rq=abReq(l), ar=abAreasText(l);
       const f=x=>String(x||"").trim().replace(/\s+/g," ").toLowerCase();
@@ -1181,7 +1200,7 @@ async function sendSelectedWhatsApp(btn, only){
 const AB_WA_STATUS=["active","bank_approval_pending","authorized","initialized","pending"];
 // (10-Nov, owner) listing_type / has_brokerage / brokerage_confirmed are needed by abBrokerageBlocked(): without them an
 // offer with brokerage (e.g. a post edited from "flat required" to "flatmate required") still listed potential brokers
-const AB_LIST_COLS="id,custom_contact_phone,gender_preference,room_type,flat_type,areas,city,created_at,raw_whatsapp_text,whatsapp_group_name,on_hold,brokerage_preference,pending_approval,rejected,listing_type,has_brokerage,brokerage_confirmed";
+const AB_LIST_COLS="id,whatsapp_posted_at,custom_contact_phone,gender_preference,room_type,flat_type,areas,city,created_at,raw_whatsapp_text,whatsapp_group_name,on_hold,brokerage_preference,pending_approval,rejected,listing_type,has_brokerage,brokerage_confirmed";
 let abListings=[], abBrokers=[], abLeadIdx={}, abExcluded={}, abSelected=new Set(), abModalListingId=null, abBusy=false;
 let abPostedMap={}, abLoggedBy={}, abTargets={}, abReconciling=false, abSortField=null, abSortDir=1, abExtra={}, abTargetsErr=false;
 // (10-Nov, owner) the brokers added / left out by hand for a lead are kept: editing + saving the post, refreshing or
@@ -1282,15 +1301,11 @@ async function supaGetAll(path){
 // small enough to stay well under typical gateway URL-length limits, and merge the results.
 async function supaGetAllChunkedIn(pathPrefix, field, ids, pathSuffix){
   const CHUNK=40; // same batch size pratika_tp.html's own broker_leads chunking already uses safely in production
-  let out=[];
-  for(let i=0;i<ids.length;i+=CHUNK){
-    const slice=ids.slice(i,i+CHUNK);
-    if(!slice.length) continue;
-    const q=`${pathPrefix}${field}=in.(${slice.map(encodeURIComponent).join(",")})${pathSuffix||""}`;
-    const rows=await supaGetAll(q).catch(e=>{ console.error(`${pathPrefix} chunk read failed`,e); return []; });
-    out=out.concat(rows);
-  }
-  return out;
+  const slices=[]; for(let i=0;i<ids.length;i+=CHUNK) slices.push(ids.slice(i,i+CHUNK));
+  // (01-Dec) 6 batches at a time instead of one after another (50 batches took most of a minute)
+  const parts=await bpPool(slices,6,slice=>supaGetAll(`${pathPrefix}${field}=in.(${slice.map(encodeURIComponent).join(",")})${pathSuffix||""}`)
+    .catch(e=>{ _bpErrs++; console.error(`${pathPrefix} chunk read failed`,e); return []; }));
+  return [].concat(...parts);
 }
 
 function openAllBrokers(){
@@ -1308,7 +1323,9 @@ function abBack(){
 
 // The real WhatsApp message time lives in broker_portal_leads.posted_at (listings.created_at is
 // the time the listing was created/approved, not when the person wrote the message).
-function abPostedIso(l){ return abPostedMap["L"+l.id]||null; }
+// (01-Dec) the listing's own WhatsApp time first (saved on 1,986 of 1,996 waiting seekers); the text-matched lookup
+// below is only needed for the few without it -- it used to cost ~40 requests, one after another, on every open
+function abPostedIso(l){ return l.whatsapp_posted_at||abPostedMap["L"+l.id]||null; }
 function abPostedFmt(l){
   const iso=abPostedIso(l), d=new Date(iso||l.created_at||0);
   if(!l.created_at && !iso) return "—";
@@ -1320,19 +1337,21 @@ function abPostedFmt(l){
 // Now the stored WhatsApp text of the listing is matched with the saved message rows of that number; no match = no time.
 function abTxtKey(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,120); }
 async function abLoadPosted(listings){
-  abPostedMap={};
-  const phones=[...new Set(listings.map(l=>abDigits(l.custom_contact_phone)))];
+  const map={};
+  const need=listings.filter(l=>!l.whatsapp_posted_at);
+  const phones=[...new Set(need.map(l=>abDigits(l.custom_contact_phone)))];
   const byPhone={};
-  for(let i=0;i<phones.length;i+=40){
-    const chunk=phones.slice(i,i+40);
-    const rows=await supaGetAll(`broker_portal_leads?phone=in.(${chunk.join(",")})&posted_at=not.is.null&select=phone,posted_at,raw_whatsapp_text&order=posted_at.desc`).catch(e=>{ console.error("posted_at read failed",e); return []; });
+  const chunks=[]; for(let i=0;i<phones.length;i+=40) chunks.push(phones.slice(i,i+40));
+  await bpPool(chunks,6,async chunk=>{
+    const rows=await supaGetAll(`broker_portal_leads?phone=in.(${chunk.join(",")})&posted_at=not.is.null&select=phone,posted_at,raw_whatsapp_text&order=posted_at.desc`).catch(e=>{ _bpErrs++; console.error("posted_at read failed",e); return []; });
     rows.forEach(r=>{ const k=abDigits(r.phone); (byPhone[k]=byPhone[k]||[]).push(r); });
-  }
-  listings.forEach(l=>{
+  });
+  need.forEach(l=>{
     const key=abTxtKey(l.raw_whatsapp_text); if(!key) return;
     const hit=(byPhone[abDigits(l.custom_contact_phone)]||[]).find(r=>abTxtKey(r.raw_whatsapp_text)===key);
-    if(hit) abPostedMap["L"+l.id]=hit.posted_at;
+    if(hit) map["L"+l.id]=hit.posted_at;
   });
+  return map;
 }
 function abIsPaid(l){ return String(l.brokerage_preference||"").toLowerCase()==="yes"; }
 // (2026-10-21) Owner's rule: an OFFER (flatmate_wanted / flat_listing) goes to brokers ONLY when its brokerage is confirmed
@@ -1355,41 +1374,66 @@ function abIndexLeads(leads){
 function abFetchPortalLeads(cutoffIso){
   return supaGetAll(`broker_portal_leads?or=(status.eq.pending,and(status.eq.sent,sent_at.gte.${cutoffIso}))&select=id,broker_id,phone,status,sent_at&order=created_at.desc`);
 }
+let _abSeq=0, _abReconP=null, _abLoadedAt=0;
 async function abLoad(){
+  const my=++_abSeq;
   document.getElementById("abBody").innerHTML=`<tr><td colspan="8" class="empty-state">Loading…</td></tr>`;
+  abStamp("Loading fresh data…");
+  // an earlier load may still be writing "already shared" marks: read only after those are in
+  if(_abReconP){ try{ await _abReconP; }catch(e){} }
   const cutoffIso=new Date(Date.now()-REACTIVATION_DAYS*24*60*60*1000).toISOString();
-  const [pending, brokers, leads, targets]=await Promise.all([
+  let d=null, errs=0;
+  for(let attempt=0;attempt<2;attempt++){
+    _bpErrs=0;
+    try{ d=await abFetchAll(cutoffIso); errs=_bpErrs; }catch(e){ console.error("All Brokers load failed",e); d=null; errs=1; }
+    if(my!==_abSeq) return;          // a newer load (refresh / city switch / after a send) owns the page
+    if(d && !errs) break;
+  }
+  if(!d){ document.getElementById("abBody").innerHTML=`<tr><td colspan="8" class="empty-state">Could not load the data. <button class="btn btn-gold" onclick="abLoad()">Try again</button></td></tr>`; abStamp("Not loaded",true); return; }
+  abTargetsErr=d.targetsErr; abTargets=d.targets; abBrokers=d.brokers; abLeadIdx=d.leadIdx; abLoggedBy=d.loggedBy; abListings=d.listings; abPostedMap=d.posted;
+  const ids=new Set(abListings.map(l=>String(l.id)));
+  abSelected=new Set([...abSelected].filter(i=>ids.has(i)));
+  _abReconP=abReconcile(cutoffIso); try{ await _abReconP; }finally{ _abReconP=null; }
+  if(my!==_abSeq) return;
+  const nt=document.getElementById('abNote'); if(nt){ nt.style.display=abTargetsErr?'block':'none'; nt.textContent='Could not read the approved-leads history from Supabase (run the latest setup.sql). Leads approved in this browser still stay listed.'; }
+  abRender();
+  _abLoadedAt=Date.now();
+  abStamp(errs?"Some data could not be loaded -- tap Refresh":"Updated "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}),!!errs);
+}
+function abStamp(t,bad){ const e=document.getElementById("abStamp"); if(e){ e.textContent=t; e.style.color=bad?"var(--red)":"var(--ink3)"; } }
+async function abFetchAll(cutoffIso){
+  let targetsErr=false;
+  const [pending, brokers, leads, targetRows, logged]=await Promise.all([
     supaGetAll(`listings?select=${AB_LIST_COLS}&pending_approval=eq.true&rejected=eq.false&listing_type=eq.flat_wanted&order=created_at.desc`),
     supaGetAll("brokers?select=id,name,phone,city,areas,is_active,subscription_status,contacts_sent_this_month,contacts_per_month,portal_enabled&is_active=eq.true&order=name.asc"),
     abFetchPortalLeads(cutoffIso),
-    supaGetAll(`listing_broker_targets?select=listing_id,broker_ids,created_at&created_at=gte.${cutoffIso}`).catch(e=>{ console.error("targets read failed",e); abTargetsErr=true; return []; }),
+    supaGetAll(`listing_broker_targets?select=listing_id,broker_ids,created_at&created_at=gte.${cutoffIso}`).catch(e=>{ console.error("targets read failed",e); targetsErr=true; return []; }),
+    // (01-Dec) every broker the WhatsApp sender logged (1,747 rows: 2 requests) instead of ~50 batches by listing id
+    supaGetAll("broker_leads?select=listing_id,broker_id&order=listing_id"),
   ]);
-  abTargetsErr=abTargetsErr&&!targets.length;
-  abTargets={}; targets.forEach(t=>{ abTargets[String(t.listing_id)]=t; });
+  const targets={}; targetRows.forEach(t=>{ targets[String(t.listing_id)]=t; });
   const pendIds=new Set(pending.map(l=>String(l.id)));
-  const apprIds=[...new Set(targets.map(t=>String(t.listing_id)).concat(abLocalApproved()))].filter(i=>!pendIds.has(i));
+  const apprIds=[...new Set(targetRows.map(t=>String(t.listing_id)).concat(abLocalApproved()))].filter(i=>!pendIds.has(i));
   let approved=[];
   if(apprIds.length){
     approved=await supaGetAllChunkedIn(`listings?select=${AB_LIST_COLS}&`,"id",apprIds,"&pending_approval=eq.false&rejected=eq.false");
     approved.forEach(l=>{ l._approved=true; });
   }
-  abBrokers=bpCityBrokers(brokers);
-  abLeadIdx=abIndexLeads(leads);
-  // brokers the WhatsApp sender actually logged for these listings
-  abLoggedBy={};
-  const allIds=[...pendIds,...approved.map(l=>String(l.id))];
-  if(allIds.length){
-    const logged=await supaGetAllChunkedIn("broker_leads?select=listing_id,broker_id&","listing_id",allIds);
-    logged.forEach(r=>{ (abLoggedBy[String(r.listing_id)]=abLoggedBy[String(r.listing_id)]||new Set()).add(String(r.broker_id)); });
-  }
-  abListings=bpCityListings(pending.concat(approved)).filter(l=>abDigits(l.custom_contact_phone).length===10);
-  await abLoadPosted(abListings);
-  const ids=new Set(abListings.map(l=>String(l.id)));
-  abSelected=new Set([...abSelected].filter(i=>ids.has(i)));
-  await abReconcile(cutoffIso);
-  const nt=document.getElementById('abNote'); if(nt){ nt.style.display=abTargetsErr?'block':'none'; nt.textContent='Could not read the approved-leads history from Supabase (run the latest setup.sql). Leads approved in this browser still stay listed.'; }
-  abRender();
+  const listings=bpCityListings(pending.concat(approved)).filter(l=>abDigits(l.custom_contact_phone).length===10);
+  const want=new Set(listings.map(l=>String(l.id))), loggedBy={};
+  logged.forEach(r=>{ const k=String(r.listing_id); if(want.has(k)) (loggedBy[k]=loggedBy[k]||new Set()).add(String(r.broker_id)); });
+  const posted=await abLoadPosted(listings);
+  return { targetsErr: targetsErr&&!targetRows.length, targets, brokers:bpCityBrokers(brokers), leadIdx:abIndexLeads(leads), loggedBy, listings, posted };
 }
+// (01-Dec) coming back to this tab after 3+ minutes brings the list up to date by itself
+function abStaleCheck(){
+  if(document.visibilityState==="hidden") return;
+  const pg=document.getElementById("pg-allBrokers"); if(!pg||pg.style.display==="none") return;
+  if(abModalListingId || abBusy || !_abLoadedAt || Date.now()-_abLoadedAt<180000) return;
+  abLoad();
+}
+window.addEventListener("focus",abStaleCheck);
+document.addEventListener("visibilitychange",abStaleCheck);
 function abIsApproved(l){ return !!(l&&l._approved); }
 
 // Edit on the main site, then refresh this lead (and its broker list) as soon as the person comes back.
