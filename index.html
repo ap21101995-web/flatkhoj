@@ -252,7 +252,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 06-Dec-FIY64</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 06-Dec-FIY65</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -736,10 +736,31 @@ async function publicList(city,m){
     const txt=await r.text(), d=JSON.parse(txt);
     if(!d || !Array.isArray(d.listings)) throw new Error("bad file");
     keepCopy(city,m,txt);
-    // an old file is shown at once; the server is asked (quietly) to make a fresh one for the next search
-    if(!(Date.parse(d.builtAt)>Date.now()-FILE_STALE_MS)) fiy("nudge",{city,mode:m}).catch(()=>{});
+    // (06-Dec, owner: "even with kurla, chembur or govandi, i wasn't seeing this ... fix this to the core") the file is shown at
+    // once; unless it is brand new, the server is asked whether anything changed since it was made -- if so it rebuilds it
+    // and THIS visitor gets the fresh list a few seconds later (before: only the next visitor did, so new posts stayed hidden)
+    if(!(Date.parse(d.builtAt)>Date.now()-FILE_FRESH_MS)) d._fresher=fresherList(city,m,d.builtAt);
     return d;
   } finally { if(to) clearTimeout(to); }
+}
+const FILE_FRESH_MS=20*1000;
+async function fresherList(city,m,since){
+  const t0=Date.parse(since)||0;
+  let r;
+  try{ r=await fiy("nudge",{city,mode:m}); }catch(e){ return null; }
+  // nothing being rebuilt and no newer file than the one shown: the list is already up to date
+  if(!r || (!r.started && !r.building && !(Date.parse(r.builtAt||0)>t0))) return null;
+  for(let i=0;i<14;i++){
+    if(i || r.started || r.building) await new Promise(res=>setTimeout(res,2500));
+    try{
+      // ?t= and no-store: past the 60-second CDN / browser copy of the file
+      const x=await fetch(PUBLIC_FILES+encodeURIComponent(city+"_"+m)+".json?t="+Date.now(),{cache:"no-store"});
+      if(!x.ok) continue;
+      const txt=await x.text(), d=JSON.parse(txt);
+      if(d && Array.isArray(d.listings) && Date.parse(d.builtAt)>t0){ keepCopy(city,m,txt); return d; }
+    }catch(e){}
+  }
+  return null;
 }
 // (29-Nov, owner: "listings are taking too long to load still") the last list this browser downloaded is kept (Cache API,
 // masked public list only -- never numbers) and shown AT ONCE on the next visit / refresh; the fresh one replaces it a
@@ -766,14 +787,17 @@ async function loadPool(city,m,onPart){
   let pub;
   try{ pub=await publicList(city,m); }
   catch(e){ return fiy("search",{city,mode:m}); }   // no file: the server sends everything, as before
-  if(!mineP) return {listings:pub.listings};
+  if(!mineP) return {listings:pub.listings, _fresher:pub._fresher ? pub._fresher.then(f=>f?{listings:f.listings}:null) : null};
   if(onPart) try{ onPart({listings:pub.listings}); }catch(e){}
   let mine;
   try{ mine=await mineP; }
   catch(e){ if(e.message==="login") throw e; return fiy("search",{city,mode:m}); }
-  const byId=new Map(pub.listings.map((x,i)=>[String(x.id),i])), list=pub.listings.slice();
-  (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=x; });
-  return Object.assign({},mine,{listings:list});
+  const merge=pl=>{
+    const byId=new Map(pl.map((x,i)=>[String(x.id),i])), list=pl.slice();
+    (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=x; });
+    return Object.assign({},mine,{listings:list});
+  };
+  return Object.assign(merge(pub.listings),{_fresher:pub._fresher ? pub._fresher.then(f=>f?merge(f.listings):null) : null});
 }
 function fetchPool(city,m,onPart){
   const k=city+"|"+m, c=_cache[k];
@@ -811,6 +835,13 @@ async function reload(){
     if(copy && !early) fill({listings:copy.listings},false);
     const d=await live;
     fill(d,true);
+    // (06-Dec) the list just shown was out of date: the rebuilt one replaces it as soon as it is ready (same filters, same
+    // scroll), and is kept for this city/side so toggling back shows it too
+    if(d && d._fresher) d._fresher.then(f=>{
+      if(!f || seq!==_reqSeq || m!==mode) return;
+      _cache[city+"|"+m]={t:Date.now(),p:Promise.resolve(f)};
+      fill(f,true);
+    }).catch(()=>{});
     fetchPool(city,m==="place"?"people":"place").catch(()=>{});   // get the other side ready so the toggle is instant
   }catch(e){
     if(seq!==_reqSeq) return;
