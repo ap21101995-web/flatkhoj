@@ -253,7 +253,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 06-Dec-FIY65</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 06-Dec-FIY66</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -751,10 +751,11 @@ async function fresherList(city,m,since){
   try{ r=await fiy("nudge",{city,mode:m}); }catch(e){ return null; }
   // nothing being rebuilt and no newer file than the one shown: the list is already up to date
   if(!r || (!r.started && !r.building && !(Date.parse(r.builtAt||0)>t0))) return null;
-  for(let i=0;i<14;i++){
+  // a Mumbai rebuild takes ~5-25 s and the CDN keeps the file 10 s: keep looking for up to a minute
+  for(let i=0;i<24;i++){
     if(i || r.started || r.building) await new Promise(res=>setTimeout(res,2500));
     try{
-      // ?t= and no-store: past the 60-second CDN / browser copy of the file
+      // no-store: past the browser's own copy of the file
       const x=await fetch(PUBLIC_FILES+encodeURIComponent(city+"_"+m)+".json?t="+Date.now(),{cache:"no-store"});
       if(!x.ok) continue;
       const txt=await x.text(), d=JSON.parse(txt);
