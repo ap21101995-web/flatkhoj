@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- FlatKhoj Admin v2.8 - build 06112026a -->
+<!-- FlatKhoj Admin v2.8 - build 09122026a -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -121,7 +121,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 28-Nov-AD46</div>
+      <div class="sidebar-sub">Admin Panel · build 09-Dec-AD47</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -152,6 +152,9 @@ tr:hover td { background:rgba(255,255,255,0.02); }
         <button class="btn btn-ghost" onclick="logout()">Sign out</button>
       </div>
     </div>
+
+    <!-- (2026-12-09) problems the background scripts could not fix by themselves (table admin_alerts), e.g. rentd signed out -->
+    <div id="adminAlerts" style="display:none"></div>
 
     <div id="ghTokenBanner" style="display:none;background:#fef6e4;border-bottom:1px solid #e6a817;padding:12px 24px;align-items:center;justify-content:space-between;gap:16px">
       <div style="font-size:13px;color:#7a5c0a">
@@ -1171,7 +1174,7 @@ async function doLogin(){
     document.getElementById("loginScreen").style.display="none";
     document.getElementById("app").style.display="flex";
     applyRoleAccess(role);
-    checkGhTokenReminder();
+    checkGhTokenReminder();loadAdminAlerts();
     "helper"===role?go("listings",document.querySelector('.nav-item[onclick*="listings"]')):loadDashboard();
   }catch(e){console.error("Login error:",e);document.getElementById("lerr").style.display="block"}
 }
@@ -1191,7 +1194,7 @@ async function tryRestoreSession(){
   document.getElementById("loginScreen").style.display="none";
   document.getElementById("app").style.display="flex";
   applyRoleAccess(role);
-  checkGhTokenReminder();
+  checkGhTokenReminder();loadAdminAlerts();
   "helper"===role?go("listings",document.querySelector('.nav-item[onclick*="listings"]')):loadDashboard();
 }
 tryRestoreSession();
@@ -1328,6 +1331,9 @@ let mgmtUser=null;async function findUserForMgmt(){const t=document.getElementBy
 // Shows on the 4th of every month for 120 hours (5 days), then hides itself
 // automatically. If the user closes it early, it stays closed only for that
 // month's occurrence -- it will show again next month without any extra work.
+/* (2026-12-09, owner: "if you are unable to login, give me a notification in the admin section at the top itself") */
+async function loadAdminAlerts(){try{const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);const box=document.getElementById("adminAlerts");if(!box||currentRole==="helper")return;const rows=await supaGet("admin_alerts?active=eq.true&select=key,message,updated_at&order=updated_at.desc");if(!Array.isArray(rows)||!rows.length){box.style.display="none";box.innerHTML="";return}box.innerHTML=rows.map(r=>`<div style="background:#fde8e8;border-bottom:2px solid #d93025;padding:12px 24px;font-size:14px;color:#8a1c14"><b>&#9888; Action needed:</b> ${esc(r.message)} <span style="color:#a35a55;font-size:12px">(${timeAgo(r.updated_at)})</span></div>`).join("");box.style.display="block"}catch(e){console.error("admin alerts:",e)}}
+setInterval(()=>{if(document.visibilityState==="visible"&&document.getElementById("app").style.display!=="none")loadAdminAlerts()},60000);
 function checkGhTokenReminder(){
   const now = new Date();
   // Find the most recent occurrence of "the 4th at 00:00" -- either this
