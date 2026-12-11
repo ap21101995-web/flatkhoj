@@ -252,7 +252,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 06-Dec-FIY66</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 11-Dec-FIY67</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -795,7 +795,8 @@ async function loadPool(city,m,onPart){
   catch(e){ if(e.message==="login") throw e; return fiy("search",{city,mode:m}); }
   const merge=pl=>{
     const byId=new Map(pl.map((x,i)=>[String(x.id),i])), list=pl.slice();
-    (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=x; });
+    // (11-Dec) the public row's time stays: it is the latest of all that post's copies
+    (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=pl[i].posted_at?Object.assign({},x,{posted_at:pl[i].posted_at}):x; });
     return Object.assign({},mine,{listings:list});
   };
   return Object.assign(merge(pub.listings),{_fresher:pub._fresher ? pub._fresher.then(f=>f?merge(f.listings):null) : null});

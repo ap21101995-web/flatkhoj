@@ -142,7 +142,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 06-Dec-N9</span></div>
+    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-N10</span></div>
     <div style="display:flex;gap:10px;align-items:center">
       <select id="bpCity" class="filter-input" style="width:auto;flex:none;font-weight:700" onchange="bpCityChanged()" title="Which city's brokers and leads to show"><option value="mumbai">Mumbai</option><option value="pune">Pune</option><option value="bengaluru">Bengaluru</option><option value="hyderabad">Hyderabad</option><option value="delhi">Delhi</option><option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="jaipur">Jaipur</option><option value="kolkata">Kolkata</option><option value="chennai">Chennai</option><option value="indore">Indore</option><option value="nashik">Nashik</option><option value="ahmedabad">Ahmedabad</option></select>
       <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -216,7 +216,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="page" id="pg-allBrokers" style="display:none;max-width:1250px">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 06-Dec-N9 · click Gender / Requirement / Areas / Date to sort</span></div>
+        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-N10 · click Gender / Requirement / Areas / Date to sort</span></div>
         <div id="abNote" style="display:none;color:var(--red);font-size:12px;margin-bottom:6px"></div><div class="psub">Seekers still waiting for approval on the main site. "Brokers" shows who can get each one (area tagged, or already in their Potential Data, and not shared with them in the last 15 days) &mdash; remove anyone with &times;. Download Excel makes one file per broker and ticks the lead in their Potential Data. "Approve" approves the listing so that ONLY the brokers you kept receive it.</div>
       </div>
       <button class="btn btn-ghost" onclick="abBack()">&larr; Back to brokers</button>
@@ -683,8 +683,10 @@ async function bfMissingLeads(cutoffIso){
     const bid=currentBrokerId;
     const br=(await supaGet(`brokers?id=eq.${bid}&select=id,areas,city`))[0]; if(!br) return;
     const city=abNorm(br.city||"mumbai");
+    // (11-Dec) read WITHOUT the message texts (~800 KB for ~900 seekers, most never needed); only the few missing leads
+    // found below fetch theirs
     const [pend,rows]=await Promise.all([
-      supaGetAll(`listings?select=${AB_LIST_COLS}&pending_approval=eq.true&rejected=eq.false&listing_type=eq.flat_wanted&created_at=gte.${cutoffIso}&order=created_at.desc`),
+      supaGetAll(`listings?select=${AB_LIST_COLS.replace("raw_whatsapp_text,","")}&pending_approval=eq.true&rejected=eq.false&listing_type=eq.flat_wanted&created_at=gte.${cutoffIso}&order=created_at.desc`),
       supaGetAll(`broker_portal_leads?broker_id=eq.${bid}&or=(status.eq.pending,and(status.eq.sent,sent_at.gte.${cutoffIso}))&select=phone`)
     ]);
     const have=new Set(rows.map(r=>abDigits(r.phone)));
@@ -698,6 +700,9 @@ async function bfMissingLeads(cutoffIso){
       seen.add(ph); todo.push(l);
     });
     if(!todo.length) return;
+    const tx={};
+    (await supaGetAllChunkedIn("listings?select=id,raw_whatsapp_text&","id",todo.map(l=>String(l.id)))).forEach(r=>{ tx[String(r.id)]=r.raw_whatsapp_text; });
+    todo.forEach(l=>{ l.raw_whatsapp_text=tx[String(l.id)]??null; });
     Object.assign(abPostedMap, await abLoadPosted(todo));   // (01-Dec) abLoadPosted now returns the times instead of setting them
     for(const l of todo){
       const ph=abDigits(l.custom_contact_phone), g=l.gender_preference||"Undisclosed", rq=abReq(l), ar=abAreasText(l);
@@ -721,9 +726,13 @@ async function loadLeads(){
   // reactivation-cooldown logic, so what's visible here always matches
   // what the script would currently treat as "still on cooldown").
   const cutoffIso=new Date(Date.now()-REACTIVATION_DAYS*24*60*60*1000).toISOString();
+  // (11-Dec) the listings the sync below compares with are read while the missing leads are being checked (were one after another)
+  const since=new Date(Date.now()-REACTIVATION_DAYS*864e5).toISOString();
+  const syncRowsP=supaGetAll(`listings?select=custom_contact_phone,gender_preference,room_type,flat_type,areas,created_at,pending_approval,is_active&listing_type=eq.flat_wanted&rejected=eq.false&created_at=gte.${since}&order=created_at.desc`);
+  syncRowsP.catch(()=>{});
   await bfMissingLeads(cutoffIso);
   currentLeads=await supaGet(`broker_portal_leads?broker_id=eq.${currentBrokerId}&or=(status.eq.pending,and(status.eq.sent,sent_at.gte.${cutoffIso}))&select=id,phone,gender,requirement,areas,raw_whatsapp_text,whatsapp_group_name,posted_at,status,sent_at&order=created_at.desc`);
-  await syncLeadsWithListings();
+  await syncLeadsWithListings(syncRowsP);
   renderLeadsTable();
 }
 
@@ -731,11 +740,11 @@ async function loadLeads(){
 // One source of truth: when the site already has a listing for a number (auto-posted, and possibly
 // corrected by hand in the editor), its gender / requirement / areas are what Potential Data and the
 // Excel show. Pending rows are also corrected in the database so every other view agrees.
-async function syncLeadsWithListings(){
+async function syncLeadsWithListings(rowsP){
   try{
     const pend=currentLeads.filter(l=>l.status!=="sent"); if(!pend.length) return;
     const since=new Date(Date.now()-REACTIVATION_DAYS*864e5).toISOString();
-    const rows=await supaGetAll(`listings?select=custom_contact_phone,gender_preference,room_type,flat_type,areas,created_at,pending_approval,is_active&listing_type=eq.flat_wanted&rejected=eq.false&created_at=gte.${since}&order=created_at.desc`);
+    const rows=rowsP?await rowsP:await supaGetAll(`listings?select=custom_contact_phone,gender_preference,room_type,flat_type,areas,created_at,pending_approval,is_active&listing_type=eq.flat_wanted&rejected=eq.false&created_at=gte.${since}&order=created_at.desc`);
     const byPh={};
     rows.forEach(r=>{ const p=abDigits(r.custom_contact_phone); if(p.length===10&&!byPh[p]) byPh[p]=r; });
     for(const l of pend){
@@ -1317,14 +1326,14 @@ function abReq(l){
 function abAreasText(l){ return abArr(l.areas).join(", "); }
 
 async function supaGetAll(path){
-  let out=[], off=0;
-  while(true){
-    const chunk=await supaGet(`${path}&limit=1000&offset=${off}`);
-    out=out.concat(chunk);
-    if(chunk.length<1000) break;
-    off+=1000;
+  // (11-Dec, owner: "broker portals taking long to open up or load things") after the first page, the next pages are read
+  // 3 AT A TIME instead of one after another (All Brokers' 3,000 pending seekers: ~11-15 s -> ~5 s). Same rows, same order.
+  let out=await supaGet(`${path}&limit=1000&offset=0`);
+  if(out.length<1000) return out;
+  for(let off=1000;;off+=3000){
+    const parts=await Promise.all([off,off+1000,off+2000].map(o=>supaGet(`${path}&limit=1000&offset=${o}`)));
+    for(const chunk of parts){ out=out.concat(chunk); if(chunk.length<1000) return out; }
   }
-  return out;
 }
 // (2026-10-30) A single `?col=in.(id1,id2,...)` request with hundreds of ids makes a URL
 // long enough that Supabase's gateway rejects it outright with a 400 -- and every caller

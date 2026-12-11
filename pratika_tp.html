@@ -171,7 +171,7 @@ textarea.filter-input { font-family:var(--font); }
   </div>
 
   <div id="tpHome" class="page" style="max-width:980px">
-    <div style="text-align:center;margin:34px 0 8px"><div class="ptitle" style="color:var(--gold);font-size:30px">PTP <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 10-Nov-TP43</span></div>
+    <div style="text-align:center;margin:34px 0 8px"><div class="ptitle" style="color:var(--gold);font-size:30px">PTP <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-TP44</span></div>
       <div class="psub" style="margin-top:6px">Who are you helping today?</div></div>
     <div class="tp-big">
       <button class="tp-bigbtn" onclick="tpChoose('seekers')"><span class="tp-big-ico">🔎</span><span class="tp-big-t">Help Seekers</span><span class="tp-big-s">Paste a seeker's requirement &rarr; see the places (offerers) that could suit them</span></button>
@@ -183,7 +183,7 @@ textarea.filter-input { font-family:var(--font); }
   <div class="page" id="tpWork" style="max-width:1300px;display:none">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)"><span id="tpModeTitle">PTP</span> <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 10-Nov-TP43</span></div>
+        <div class="ptitle" style="color:var(--gold)"><span id="tpModeTitle">PTP</span> <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-TP44</span></div>
         <div class="psub" id="tpModeSub"></div>
       </div>
       <button class="btn btn-ghost" onclick="tpGoHome()">&larr; Home</button>
@@ -636,14 +636,14 @@ function abReq(l){
 function abAreasText(l){ return abArr(l.areas).join(", "); }
 
 async function supaGetAll(path){
-  let out=[], off=0;
-  while(true){
-    const chunk=await supaGet(`${path}&limit=1000&offset=${off}`);
-    out=out.concat(chunk);
-    if(chunk.length<1000) break;
-    off+=1000;
+  // (11-Dec, owner: "broker portals taking long to open up or load things") after the first page, the next pages are read
+  // 3 AT A TIME instead of one after another (All Brokers' 3,000 pending seekers: ~11-15 s -> ~5 s). Same rows, same order.
+  let out=await supaGet(`${path}&limit=1000&offset=0`);
+  if(out.length<1000) return out;
+  for(let off=1000;;off+=3000){
+    const parts=await Promise.all([off,off+1000,off+2000].map(o=>supaGet(`${path}&limit=1000&offset=${o}`)));
+    for(const chunk of parts){ out=out.concat(chunk); if(chunk.length<1000) return out; }
   }
-  return out;
 }
 
 
