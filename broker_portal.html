@@ -142,7 +142,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-N10</span></div>
+    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-N11</span></div>
     <div style="display:flex;gap:10px;align-items:center">
       <select id="bpCity" class="filter-input" style="width:auto;flex:none;font-weight:700" onchange="bpCityChanged()" title="Which city's brokers and leads to show"><option value="mumbai">Mumbai</option><option value="pune">Pune</option><option value="bengaluru">Bengaluru</option><option value="hyderabad">Hyderabad</option><option value="delhi">Delhi</option><option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="jaipur">Jaipur</option><option value="kolkata">Kolkata</option><option value="chennai">Chennai</option><option value="indore">Indore</option><option value="nashik">Nashik</option><option value="ahmedabad">Ahmedabad</option></select>
       <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -216,7 +216,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="page" id="pg-allBrokers" style="display:none;max-width:1250px">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-N10 · click Gender / Requirement / Areas / Date to sort</span></div>
+        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-N11 · click Gender / Requirement / Areas / Date to sort</span></div>
         <div id="abNote" style="display:none;color:var(--red);font-size:12px;margin-bottom:6px"></div><div class="psub">Seekers still waiting for approval on the main site. "Brokers" shows who can get each one (area tagged, or already in their Potential Data, and not shared with them in the last 15 days) &mdash; remove anyone with &times;. Download Excel makes one file per broker and ticks the lead in their Potential Data. "Approve" approves the listing so that ONLY the brokers you kept receive it.</div>
       </div>
       <button class="btn btn-ghost" onclick="abBack()">&larr; Back to brokers</button>
@@ -670,8 +670,7 @@ function pdOnReturn(){
   const pg=document.getElementById("pg-potentialData"); if(!pg||pg.style.display==="none") return;
   pdEditedFlag=false; pdRefresh(); setTimeout(pdRefresh,2500);
 }
-window.addEventListener("focus",pdOnReturn);
-document.addEventListener("visibilitychange",pdOnReturn);
+// (12-Dec, owner) no full reload on coming back to the tab -- use the Refresh button
 
 
 // Anything the All Brokers page shows with THIS broker as a possible receiver must also be in this
@@ -1477,8 +1476,7 @@ function abStaleCheck(){
   if(abModalListingId || abBusy || !_abLoadedAt || Date.now()-_abLoadedAt<180000) return;
   abLoad();
 }
-window.addEventListener("focus",abStaleCheck);
-document.addEventListener("visibilitychange",abStaleCheck);
+// (12-Dec, owner) the 3-minute stale reload on coming back was removed -- refresh by hand
 function abIsApproved(l){ return !!(l&&l._approved); }
 
 // Edit on the main site, then refresh this lead (and its broker list) as soon as the person comes back.

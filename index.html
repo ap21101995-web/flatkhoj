@@ -252,7 +252,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 11-Dec-FIY67</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 12-Dec-FIY68</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -735,7 +735,7 @@ async function publicList(city,m){
     if(!r.ok) throw new Error("file "+r.status);
     const txt=await r.text(), d=JSON.parse(txt);
     if(!d || !Array.isArray(d.listings)) throw new Error("bad file");
-    keepCopy(city,m,txt);
+    keepCopy(city,m,txt); _builtAt[city+"|"+m]=d.builtAt;
     // (06-Dec, owner: "even with kurla, chembur or govandi, i wasn't seeing this ... fix this to the core") the file is shown at
     // once; unless it is brand new, the server is asked whether anything changed since it was made -- if so it rebuilds it
     // and THIS visitor gets the fresh list a few seconds later (before: only the next visitor did, so new posts stayed hidden)
@@ -743,7 +743,7 @@ async function publicList(city,m){
     return d;
   } finally { if(to) clearTimeout(to); }
 }
-const FILE_FRESH_MS=20*1000;
+const FILE_FRESH_MS=20*1000, _builtAt={};
 async function fresherList(city,m,since){
   const t0=Date.parse(since)||0;
   let r;
@@ -758,7 +758,7 @@ async function fresherList(city,m,since){
       const x=await fetch(PUBLIC_FILES+encodeURIComponent(city+"_"+m)+".json?t="+Date.now(),{cache:"no-store"});
       if(!x.ok) continue;
       const txt=await x.text(), d=JSON.parse(txt);
-      if(d && Array.isArray(d.listings) && Date.parse(d.builtAt)>t0){ keepCopy(city,m,txt); return d; }
+      if(d && Array.isArray(d.listings) && Date.parse(d.builtAt)>t0){ keepCopy(city,m,txt); _builtAt[city+"|"+m]=d.builtAt; return d; }
     }catch(e){}
   }
   return null;
@@ -793,13 +793,14 @@ async function loadPool(city,m,onPart){
   let mine;
   try{ mine=await mineP; }
   catch(e){ if(e.message==="login") throw e; return fiy("search",{city,mode:m}); }
-  const merge=pl=>{
-    const byId=new Map(pl.map((x,i)=>[String(x.id),i])), list=pl.slice();
-    // (11-Dec) the public row's time stays: it is the latest of all that post's copies
-    (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=pl[i].posted_at?Object.assign({},x,{posted_at:pl[i].posted_at}):x; });
-    return Object.assign({},mine,{listings:list});
-  };
+  const merge=pl=>mergeMine(pl,mine);
   return Object.assign(merge(pub.listings),{_fresher:pub._fresher ? pub._fresher.then(f=>f?merge(f.listings):null) : null});
+}
+function mergeMine(pl,mine){
+  const byId=new Map(pl.map((x,i)=>[String(x.id),i])), list=pl.slice();
+  // (11-Dec) the public row's time stays: it is the latest of all that post's copies
+  (mine.listings||[]).forEach(x=>{ const i=byId.get(String(x.id)); if(i===undefined) list.push(x); else list[i]=pl[i].posted_at?Object.assign({},x,{posted_at:pl[i].posted_at}):x; });
+  return Object.assign({},mine,{listings:list});
 }
 function fetchPool(city,m,onPart){
   const k=city+"|"+m, c=_cache[k];
@@ -853,6 +854,40 @@ async function reload(){
     else res.innerHTML=`<div class="empty">Log in to see the listings.<br><br><button class="btn btn-solid" onclick="showLogin()">Log in</button></div>`;
   }
 }
+// (12-Dec, owner: "the FIY portal should be such that it is always on top with latest edits and saves") a FIY page left
+// open used to keep the list it opened with. Now, while the page is on screen, it asks every minute (and as soon as the
+// visitor comes back to the tab) whether anything changed since the list on screen was made. Asking is light (one small
+// server check, no list download); only when something changed is the rebuilt list fetched -- plus, for a logged-in
+// visitor, their own unlocked rows -- and swapped in with the same filters, cards and scroll. Skipped while the visitor
+// is typing or has a sheet / pop-up open, so nothing moves under their finger.
+const STAY_FRESH_MS=60*1000;
+let _freshBusy=false, _freshAt=Date.now();
+function busyOnPage(){
+  const a=document.activeElement;
+  if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return true;
+  return !!document.querySelector("#backdrop.show, .show[id$='Modal'], .show[id$='Sheet']");
+}
+async function stayFresh(minAge){
+  if(document.hidden || _loading || _freshBusy || Date.now()-_freshAt<minAge || busyOnPage()) return;
+  const city=document.getElementById("fCity").value, m=mode, k=city+"|"+m, since=_builtAt[k], seq=_reqSeq;
+  if(!since) return;
+  _freshBusy=true; _freshAt=Date.now();
+  try{
+    const f=await fresherList(city,m,since);
+    if(!f) return;
+    let d={listings:f.listings};
+    const u=getUser();
+    if(u && u.sessionToken){ try{ d=mergeMine(f.listings,await fiy("search",{city,mode:m,onlyMine:true})); }catch(e){ return; } }
+    if(seq!==_reqSeq || m!==mode || city!==document.getElementById("fCity").value || _loading || busyOnPage()) return;
+    _cache[k]={t:Date.now(),p:Promise.resolve(d)};
+    pool=d.listings||[];
+    pool.forEach(x=>{ if(x.unlocked && x.phone) phones[String(x.id)]=x.phone; });
+    if(u && u.sessionToken) setPlan(d);
+    apply();
+  }catch(e){} finally{ _freshBusy=false; }
+}
+setInterval(()=>stayFresh(STAY_FRESH_MS),15000);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) stayFresh(30000); });
 
 // ---------- area picker (tap = list, typing = suggestions) ----------
 let ddIdx=-1, ddItems=[];
