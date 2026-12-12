@@ -155,8 +155,8 @@ textarea.filter-input { font-family:var(--font); }
   <div class="login-card">
     <div class="login-logo">Flat<span>Khoj</span></div>
     <div class="login-sub">PTP</div>
-    <label class="lbl">Email</label>
-    <input class="linput" type="email" id="emailInput" placeholder="Your owner email" onkeydown="if(event.key==='Enter')doLogin()">
+    <label class="lbl">Phone number or email</label>
+    <input class="linput" type="text" autocomplete="username" id="emailInput" placeholder="Your 10-digit number (or owner email)" onkeydown="if(event.key==='Enter')doLogin()">
     <label class="lbl">Password</label>
     <input class="linput" type="password" id="pwInput" placeholder="Enter password" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="lbtn" onclick="doLogin()">Sign in</button>
@@ -171,7 +171,7 @@ textarea.filter-input { font-family:var(--font); }
   </div>
 
   <div id="tpHome" class="page" style="max-width:980px">
-    <div style="text-align:center;margin:34px 0 8px"><div class="ptitle" style="color:var(--gold);font-size:30px">PTP <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-TP44</span></div>
+    <div style="text-align:center;margin:34px 0 8px"><div class="ptitle" style="color:var(--gold);font-size:30px">PTP <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-TP45</span></div>
       <div class="psub" style="margin-top:6px">Who are you helping today?</div></div>
     <div class="tp-big">
       <button class="tp-bigbtn" onclick="tpChoose('seekers')"><span class="tp-big-ico">🔎</span><span class="tp-big-t">Help Seekers</span><span class="tp-big-s">Paste a seeker's requirement &rarr; see the places (offerers) that could suit them</span></button>
@@ -183,7 +183,7 @@ textarea.filter-input { font-family:var(--font); }
   <div class="page" id="tpWork" style="max-width:1300px;display:none">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)"><span id="tpModeTitle">PTP</span> <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 11-Dec-TP44</span></div>
+        <div class="ptitle" style="color:var(--gold)"><span id="tpModeTitle">PTP</span> <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-TP45</span></div>
         <div class="psub" id="tpModeSub"></div>
       </div>
       <button class="btn btn-ghost" onclick="tpGoHome()">&larr; Home</button>
@@ -430,11 +430,18 @@ async function doLogin(){
   const pw=document.getElementById("pwInput").value;
   document.getElementById("lerr").style.display="none";
   try{
-    const res=await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`,{
+    // (12-Dec, owner) a 10-digit number signs in through the admin-login function (number + that person's own password);
+    // an email still signs in the old way
+    const _ph=email.replace(/\D/g,""), _byPhone=!email.includes("@") && _ph.length>=10;
+    const res=_byPhone
+      ? await fetch(`${SUPA_URL}/functions/v1/admin-login`,{method:"POST",headers:{apikey:SUPA_KEY,Authorization:`Bearer ${SUPA_KEY}`,"Content-Type":"application/json"},body:JSON.stringify({phone:_ph,password:pw})})
+      : await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`,{
       method:"POST",
       headers:{apikey:SUPA_KEY,"Content-Type":"application/json"},
       body:JSON.stringify({email:email,password:pw})
     });
+    const _le=document.getElementById("lerr");
+    _le.textContent=res.status===429?"Too many wrong tries for this number. Wait 15 minutes and try again.":res.status>=500?"Sign-in is not working just now. Please try again in a minute.":"Invalid login, or this portal is restricted to owner accounts only.";
     if(!res.ok){ document.getElementById("lerr").style.display="block"; return; }
     const data=await res.json();
     const role=(data.user&&data.user.user_metadata&&data.user.user_metadata.role)||"";
