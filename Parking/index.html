@@ -154,6 +154,16 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 .pin{font-size:34px;line-height:34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
 .ad{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;background:var(--pri-bg);color:var(--pri2);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-weight:700}
 .ad b{font-size:26px;font-weight:800}
+/* (PK09) rate card + price breakup */
+.rc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rc-col{border:1px solid var(--border);border-radius:12px;padding:10px}
+.rc-col h3{margin:0;font-size:15px}
+.rc-col p{margin:2px 0 6px}
+.bk{border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin:8px 0}
+.bk-row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+.bk-row b{white-space:nowrap}
+.bk-tot{border-top:1px solid var(--border);margin-top:4px;padding-top:6px;font-weight:700}
+@media (max-width:360px){.rc{grid-template-columns:1fr}}
 .ad span{flex-basis:100%;font-size:13px;font-weight:600}
 .pricebox{margin-top:10px;font-size:14px;color:var(--ink2)}
 .pricebox b{color:var(--ink);font-size:16px}
@@ -181,7 +191,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view on" id="v-find">
   <div class="card">
     <h2>Park inside a society nearby</h2>
-    <div class="ad"><b>₹10</b>/hour<span>First hour ₹40, then just ₹10 an hour</span></div>
+    <button type="button" class="btn btn-ghost btn-sm" style="margin:4px 0 10px" onclick="showRateCard()">💰 See rate card</button>
     <p class="muted lead">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
     <label class="f" for="fFromD">Start</label>
     <div class="dt"><input type="date" id="fFromD" onchange="startChanged()"><div class="tp" id="fFromT"></div></div>
@@ -274,7 +284,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 30-Nov-PK08</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK09</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -325,6 +335,21 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   </div>
 </div>
 <div class="sheet" id="bookSheet" role="dialog" aria-label="Book"></div>
+<!-- (14-Dec, owner, PK09) rate card: Day Pricing | Night Pricing -->
+<div class="sheet" id="rateSheet" role="dialog" aria-label="Rate card">
+  <h2>Rate card</h2>
+  <div class="rc">
+    <div class="rc-col"><h3>☀️ Day Pricing</h3><p class="muted">6 AM – 11 PM</p>
+      <div class="bk-row"><span>1st hour</span><b>₹40</b></div>
+      <div class="bk-row"><span>2nd &amp; 3rd hour</span><b>₹15/hour</b></div>
+      <div class="bk-row"><span>4th hour onwards</span><b>₹10/hour</b></div></div>
+    <div class="rc-col"><h3>🌙 Night Pricing</h3><p class="muted">11 PM – 6 AM</p>
+      <div class="bk-row"><span>1st hour</span><b>₹25</b></div>
+      <div class="bk-row"><span>2nd hour onwards</span><b>₹10/hour</b></div></div>
+  </div>
+  <p class="muted" style="margin-top:10px">+ ₹5 platform fee per booking. Charged per started hour: each hour is charged at the day or night rate for the time it starts. You see the full breakup before you pay.</p>
+  <button class="btn btn-solid btn-block" style="margin-top:12px" onclick="closeRateCard()">OK</button>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -447,10 +472,31 @@ async function loadMe(){
 // ================= FIND =================
 // (29-Nov, owner, PK04) "40 for 1st hour and then 10 for every additional hour. and 5/- additional platform fees,
 // irrespective of how many hours" -- charged per started hour ("even if someone is staying for 15 mins, they pay for 1 hour")
-const FIRST_HOUR=40, EXTRA_HOUR=10, PLATFORM_FEE=5, MAX_HOURS=72, SLOT_MS=15*60e3;
+// (14-Dec, owner, PK09) day / night rates -- the SAME rule as the parking server's priceFor (keep both in step):
+// day: 1st hour 40, 2nd-3rd hour 15 each, 4th hour onwards 10 each; night (an hour starting 11 PM - 6 AM): 1st hour 25,
+// then 10 each. Every started hour is charged by the time it starts (India time). Rs 5 platform fee per booking.
+const DAY_RATES={first:40,next2:15,after:10}, NIGHT_RATES={first:25,after:10}, PLATFORM_FEE=5, MAX_HOURS=72, SLOT_MS=15*60e3;
 const hoursOf=ms=>Math.max(1,Math.ceil(ms/3600e3-1e-9));
-const priceOf=h=>FIRST_HOUR+EXTRA_HOUR*(h-1)+PLATFORM_FEE;
-function priceText(h){ return `₹${FIRST_HOUR} first hour${h>1?` + ${h-1} × ₹${EXTRA_HOUR}`:""} + ₹${PLATFORM_FEE} platform fee`; }
+function isNightAt(ms){ const m=Math.floor((((ms+330*60e3)%864e5)+864e5)%864e5/60e3); return m>=23*60 || m<6*60; }
+function hourRate(n,ms){ return isNightAt(ms) ? (n===1?NIGHT_RATES.first:NIGHT_RATES.after) : (n===1?DAY_RATES.first:n<=3?DAY_RATES.next2:DAY_RATES.after); }
+// the breakup: consecutive hours at the same rate and time of day are grouped ("2 hours × ₹15 (day)")
+function priceBreakup(fromIso,toIso){
+  const a=Date.parse(fromIso), h=hoursOf(Date.parse(toIso)-a), rows=[]; let rent=0;
+  for(let n=1;n<=h;n++){
+    const at=a+(n-1)*3600e3, night=isNightAt(at), r=hourRate(n,at), last=rows[rows.length-1]; rent+=r;
+    if(last && last.night===night && last.rate===r && n>1 && last.first===false) { last.n++; }
+    else rows.push({night,rate:r,n:1,first:n===1,from:at});
+  }
+  return {rows,rent,total:rent+PLATFORM_FEE,hours:h};
+}
+function breakupHtml(fromIso,toIso){
+  const b=priceBreakup(fromIso,toIso), t=ms=>new Date(ms).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"});
+  const line=(l,v)=>`<div class="bk-row"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="bk">`+b.rows.map(r=>line(`${r.first?"1st hour":`${r.n} hour${r.n>1?"s":""} × ${rs(r.rate)}`} · ${r.night?"night":"day"} <span class="muted">from ${t(r.from)}</span>`, rs(r.rate*r.n))).join("")+
+    line("Platform fee",rs(PLATFORM_FEE))+`<div class="bk-row bk-tot"><span>Total for ${b.hours} hour${b.hours>1?"s":""}</span><b>${rs(b.total)}</b></div></div>`;
+}
+function showRateCard(){ openSheet("rateSheet"); }
+function closeRateCard(){ $("rateSheet").classList.remove("show"); if(!document.querySelector(".sheet.show")) $("backdrop").classList.remove("show"); }
 function durText(ms){ const m=Math.round(ms/60e3), h=Math.floor(m/60), r=m%60; return (h?h+" h":"")+(h&&r?" ":"")+(r?r+" min":""); }
 
 // ---- the clock: hour 1-12, minutes 00/15/30/45, AM/PM (owner: "a clock to insert time (with am/pm thing)") ----
@@ -642,7 +688,8 @@ function startBook(k){
   $("bookSheet").innerHTML=`
     <h2>Book spot ${code}</h2>
     <p class="muted">${esc(fWhen(t.from,t.to))}</p>
-    <p class="muted">${rs(o.price)} = ${priceText(h)}</p>
+    ${breakupHtml(o.from,o.to)}
+    <p style="margin:4px 0 0"><a href="javascript:void 0" onclick="showRateCard()">See rate card</a></p>
     ${dues?`<p class="err">+ ${rs(dues)} for extra time your car stayed after an earlier booking (charged at 2× the hourly rate). Total ${rs(price)}.</p>`:""}
     <label class="f">Which car?</label>
     <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
