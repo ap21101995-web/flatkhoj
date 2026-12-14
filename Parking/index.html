@@ -61,6 +61,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-off
 .btn-solid{background:var(--pri);color:#fff}
 .btn-solid:disabled{opacity:.55;cursor:default}
 .btn-ghost{background:var(--bg);color:var(--pri);border:1px solid var(--border)}
+/* (PK10, owner) "slightly glittering so that its evident that they are buttons to be clicked": a soft shine sweeps
+   across the blue find buttons every few seconds, plus a faint sparkle; off for people who turn motion off */
+.btn-glitter{position:relative;overflow:hidden;box-shadow:0 2px 10px rgba(29,78,216,.35)}
+.btn-glitter::after{content:"";position:absolute;top:0;left:-70%;width:45%;height:100%;transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:glint 3.2s ease-in-out infinite;pointer-events:none}
+.btn-glitter::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background:radial-gradient(circle at 18% 30%,rgba(255,255,255,.9) 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,rgba(255,255,255,.85) 0 1px,transparent 2px),radial-gradient(circle at 88% 25%,rgba(255,255,255,.8) 0 1px,transparent 2px);
+  animation:twinkle 2.4s ease-in-out infinite}
+.btn-glitter.g2::after,.btn-glitter.g2::before{animation-delay:.6s}
+.btn-glitter.g3::after,.btn-glitter.g3::before{animation-delay:1.2s}
+@keyframes glint{0%{left:-70%}55%,100%{left:130%}}
+@keyframes twinkle{0%,100%{opacity:.15}50%{opacity:.7}}
+@media (prefers-reduced-motion:reduce){.btn-glitter::after,.btn-glitter::before{animation:none;opacity:0}}
 .btn-red{background:var(--bg);color:var(--red);border:1px solid var(--border)}
 .btn-sm{padding:7px 12px;min-height:34px;font-size:13px;border-radius:10px}
 .btn-block{width:100%}
@@ -198,12 +211,12 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
     <label class="f" for="fToD">End</label>
     <div class="dt"><input type="date" id="fToD" onchange="timesChanged()"><div class="tp" id="fToT"></div></div>
     <div class="err" id="timeErr"></div>
-    <button class="btn btn-solid btn-block" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Nearby Societies</button>
+    <button class="btn btn-solid btn-block btn-glitter" id="locBtn" style="margin-top:6px" onclick="findNear()">📍 Nearby Societies</button>
     <!-- (30-Nov, owner) "seekers might want to book beforehand, even before reaching that area. hence, lets them actually put a
          pin on map, or type society name manually" -->
     <div class="row" style="margin-top:8px">
-      <button class="btn btn-ghost grow" onclick="openMap()">🗺️ Pin on map</button>
-      <button class="btn btn-ghost grow" onclick="openNameSearch()">🔎 Society name</button>
+      <button class="btn btn-solid grow btn-glitter g2" onclick="openMap()">🗺️ Pin on Map</button>
+      <button class="btn btn-solid grow btn-glitter g3" onclick="openNameSearch()">🔎 Society Name</button>
     </div>
     <div id="nameBox" class="hide" style="margin-top:10px">
       <input type="text" id="nameIn" placeholder="Type the society's name or area" oninput="nameFilter()" autocomplete="off">
@@ -284,7 +297,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK09</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK10</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -559,7 +572,7 @@ function findNear(){
     busy(btn,false); _lastLoc={lat:p.coords.latitude,lng:p.coords.longitude}; _locLabel="you"; loadNear();
   },e=>{
     busy(btn,false);
-    $("timeErr").innerHTML="Couldn't get your location. Please allow location for this site, or use <b>Pin on map</b> / <b>Society name</b>."+(e&&e.code===1?" (Location permission was refused.)":"");
+    $("timeErr").innerHTML="Couldn't get your location. Please allow location for this site, or use <b>Pin on Map</b> / <b>Society Name</b>."+(e&&e.code===1?" (Location permission was refused.)":"");
   },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
 async function loadNear(){
