@@ -204,7 +204,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view on" id="v-find">
   <div class="card">
     <h2>Park inside a society nearby</h2>
-    <button type="button" class="btn btn-ghost btn-sm" style="margin:4px 0 10px" onclick="showRateCard()">💰 See rate card</button>
+    <button type="button" class="btn btn-ghost btn-sm" style="margin:4px 0 10px" onclick="showRateCard()">💰 See Rate Card</button>
     <p class="muted lead">Residents share their parking spot when it's empty. Pick your time, choose a spot, pay, and show the green pass at the gate.</p>
     <label class="f" for="fFromD">Start</label>
     <div class="dt"><input type="date" id="fFromD" onchange="startChanged()"><div class="tp" id="fFromT"></div></div>
@@ -297,7 +297,7 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK10</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK11</div>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -349,8 +349,8 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 </div>
 <div class="sheet" id="bookSheet" role="dialog" aria-label="Book"></div>
 <!-- (14-Dec, owner, PK09) rate card: Day Pricing | Night Pricing -->
-<div class="sheet" id="rateSheet" role="dialog" aria-label="Rate card">
-  <h2>Rate card</h2>
+<div class="sheet" id="rateSheet" role="dialog" aria-label="Rate Card">
+  <h2>Rate Card</h2>
   <div class="rc">
     <div class="rc-col"><h3>☀️ Day Pricing</h3><p class="muted">6 AM – 11 PM</p>
       <div class="bk-row"><span>1st hour</span><b>₹40</b></div>
@@ -702,7 +702,7 @@ function startBook(k){
     <h2>Book spot ${code}</h2>
     <p class="muted">${esc(fWhen(t.from,t.to))}</p>
     ${breakupHtml(o.from,o.to)}
-    <p style="margin:4px 0 0"><a href="javascript:void 0" onclick="showRateCard()">See rate card</a></p>
+    <p style="margin:4px 0 0"><a href="javascript:void 0" onclick="showRateCard()">See Rate Card</a></p>
     ${dues?`<p class="err">+ ${rs(dues)} for extra time your car stayed after an earlier booking (charged at 2× the hourly rate). Total ${rs(price)}.</p>`:""}
     <label class="f">Which car?</label>
     <div id="bkCars">${cars.map((c,i)=>`<label class="list-row"><input type="radio" name="bkCar" value="${c.id}" ${i===0?"checked":""}> <b>${esc(c.number)}</b> <span class="muted">${esc(c.label||"")}</span></label>`).join("")||'<p class="muted">Add your car number first.</p>'}</div>
