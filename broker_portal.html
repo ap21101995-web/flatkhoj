@@ -142,7 +142,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-N12</span></div>
+    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 14-Dec-N13</span></div>
     <div style="display:flex;gap:10px;align-items:center">
       <select id="bpCity" class="filter-input" style="width:auto;flex:none;font-weight:700" onchange="bpCityChanged()" title="Which city's brokers and leads to show"><option value="mumbai">Mumbai</option><option value="pune">Pune</option><option value="bengaluru">Bengaluru</option><option value="hyderabad">Hyderabad</option><option value="delhi">Delhi</option><option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="jaipur">Jaipur</option><option value="kolkata">Kolkata</option><option value="chennai">Chennai</option><option value="indore">Indore</option><option value="nashik">Nashik</option><option value="ahmedabad">Ahmedabad</option></select>
       <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -216,7 +216,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="page" id="pg-allBrokers" style="display:none;max-width:1250px">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 12-Dec-N12 · click Gender / Requirement / Areas / Date to sort</span></div>
+        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 14-Dec-N13 · click Gender / Requirement / Areas / Date to sort</span></div>
         <div id="abNote" style="display:none;color:var(--red);font-size:12px;margin-bottom:6px"></div><div class="psub">Seekers still waiting for approval on the main site. "Brokers" shows who can get each one (area tagged, or already in their Potential Data, and not shared with them in the last 15 days) &mdash; remove anyone with &times;. Download Excel makes one file per broker and ticks the lead in their Potential Data. "Approve" approves the listing so that ONLY the brokers you kept receive it.</div>
       </div>
       <button class="btn btn-ghost" onclick="abBack()">&larr; Back to brokers</button>
@@ -1163,7 +1163,7 @@ async function sendSelectedWhatsApp(btn, only){
     });
     // "already sent to this broker?" -- one request for all of them
     const tids=[...new Set(cands.map(c=>String(c.listing.id)))];
-    const got=tids.length?await supaGet(`broker_leads?listing_id=in.(${tids.map(encodeURIComponent).join(",")})&broker_id=eq.${bid}&select=listing_id`).catch(()=>[]):[];
+    const got=tids.length?await supaGet(`broker_leads?listing_id=in.(${tids.map(encodeURIComponent).join(",")})&broker_id=eq.${bid}&whatsapp_status=neq.pending&select=listing_id`).catch(()=>[]):[];
     const gotSet=new Set(got.map(r=>String(r.listing_id)));
     plan=cands.map(c=>Object.assign(c,{already:gotSet.has(String(c.listing.id))}));
   }catch(e){ console.error(e); alert("Could not check these leads — nothing was sent. Try again."); done(); return; }
@@ -1206,7 +1206,9 @@ async function sendSelectedWhatsApp(btn, only){
     let logged=new Set();
     for(let k=0;k<8 && ids.length;k++){
       if(k) await new Promise(r=>setTimeout(r,2500));
-      const lg=await supaGet(`broker_leads?listing_id=in.(${ids.map(encodeURIComponent).join(",")})&broker_id=eq.${bid}&select=listing_id`).catch(()=>[]);
+      // (14-Dec) only a FINISHED send counts: notify-brokers first writes a "pending" claim row and deletes it if
+      // WhatsApp refuses the message -- counting that claim showed 7 leads as Shared that never went out
+      const lg=await supaGet(`broker_leads?listing_id=in.(${ids.map(encodeURIComponent).join(",")})&broker_id=eq.${bid}&whatsapp_status=neq.pending&select=listing_id`).catch(()=>[]);
       logged=new Set(lg.map(r=>String(r.listing_id)));
       if(logged.size>=ids.length) break;
     }
