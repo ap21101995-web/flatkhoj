@@ -91,6 +91,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
    pratika_tp.html already carries this exact fix; it was missing here and on the broker portal. */
 .table-card { overflow-x:auto; }
 .table-card th, .table-card td { padding-left:8px; padding-right:8px; }
+#refreshBtn.rf-busy{opacity:.75;cursor:progress}#refreshBtn.rf-busy .rf-ic{display:inline-block;animation:rfspin .8s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}
 </style>
 <link rel="manifest" href="/manifest-admin.json">
 <meta name="theme-color" content="#0f1117">
@@ -121,7 +122,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 12-Dec-AD50</div>
+      <div class="sidebar-sub">Admin Panel · build 15-Dec-AD51</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -147,7 +148,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
       <div class="topbar-title" id="topbarTitle">Dashboard</div>
       <div style="display:flex;gap:12px;align-items:center">
         <span id="liveStamp" style="font-size:12px;color:var(--ink3)"></span>
-        <button class="btn btn-ghost" onclick="reloadCurrentPage(true)" title="Load the latest data now">↻ Refresh</button>
+        <button class="btn btn-ghost" id="refreshBtn" onclick="reloadCurrentPage(true)" title="Load the latest data now"><span class="rf-ic">↻</span> <span class="rf-tx">Refresh</span></button>
         <button class="btn btn-ghost" id="phoneLoginsBtn" onclick="openPhoneLogins()" title="Set the password for signing in with a phone number">🔑 Phone logins</button>
         <span style="font-size:12px;color:var(--ink3)">Admin</span>
         <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -715,6 +716,13 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 <script>
 const SUPA_URL="https://hbvdboxyppsmcuqgbpwp.supabase.co",SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidmRib3h5cHBzbWN1cWdicHdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNTIxMzUsImV4cCI6MjA4OTcyODEzNX0.h0qTsmhwSUBREHfHUx-Wxdkk12Tg58qnVwwkb-AHui4",ADMIN_PW="Owner_Aditya_2026",HELPER_PHONE="9225248222",HELPER_PW="MushMush",HELPER2_PHONE="8001517396",HELPER2_PW="arbaz",HELPER3_PHONE="9960395782",HELPER3_PW="9960395782",ADMIN2_PW="9004325226";let currentRole=null,ADMIN_SESSION_TOKEN=null,ADMIN_REFRESH_TOKEN=null;
 function authToken(){return ADMIN_SESSION_TOKEN||SUPA_KEY}
+// (15-Dec, owner: "clicking on refresh on admin panel doesn't work smoothly. at times, doesnt refresh at all") a database
+// read that never answered kept the page "busy" for ever, so every later Refresh click was silently ignored. Every
+// database / sign-in request now gives up after 30 s (server functions are left alone -- some run longer on purpose).
+(function(){const _f=window.fetch.bind(window);window.fetch=function(u,o){o=o||{};
+  if(!o.signal&&typeof u==="string"&&u.startsWith(SUPA_URL)&&!u.includes("/functions/v1/")&&window.AbortSignal&&AbortSignal.timeout)
+    o=Object.assign({},o,{signal:AbortSignal.timeout(30000)});
+  return _f(u,o);};})();
 // (2026-10-22) PTP one-time-fee clients -- a third revenue stream alongside coin/unlock
 // revenue and broker subscriptions. Written as plain, readable functions (not minified, unlike
 // the surrounding bundled code) so they stay easy to maintain on their own. Needs a one-time
@@ -1231,20 +1239,36 @@ function applyRoleAccess(t){"helper"===t&&(document.querySelectorAll(".nav-item"
 // themselves every 30 s -- REMOVED 12-Dec, owner refreshes by hand (see below). Sections where
 // you edit things (listings, users...) are left alone so nothing you are typing gets wiped -- use the Refresh button there.
 const AUTO_PAGES={dashboard:1,fiyclients:1,fiyupdates:1,tpclients:1,unlocks:1,coinpurchases:1};
-let _autoBusy=false;
+let _autoBusy=false,_autoSince=0;
+// (15-Dec, AD51) Refresh always shows what it is doing: the button spins and says "Refreshing...", then the stamp says
+// "Updated <time>" or "Refresh failed - tap again". A click while a load is running no longer vanishes: it waits for that
+// load and then reloads once more (so the data shown is from AFTER the click). A load stuck over 40 s no longer blocks.
+let _rfAgain=false;
+function _rfUi(on,msg,err){const b=document.getElementById("refreshBtn");if(b){b.classList.toggle("rf-busy",on);b.disabled=on;
+  const t=b.querySelector(".rf-tx");if(t)t.textContent=on?"Refreshing…":"Refresh";}
+  const st=document.getElementById("liveStamp");if(st&&msg!=null){st.textContent=msg;st.style.color=err?"var(--red,#dc2626)":"var(--ink3)";}}
 async function reloadCurrentPage(manual){
-  if(_autoBusy||!ADMIN_SESSION_TOKEN) return;
+  if(!ADMIN_SESSION_TOKEN) return;
+  if(_autoBusy&&Date.now()-_autoSince<40000){ if(manual){_rfAgain=true;_rfUi(true,"Still loading…");} return; }
   if(!manual){ if(document.hidden||!AUTO_PAGES[_currentPage]) return;
     const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
     if(document.getElementById("fiyModal")?.style.display==="flex") return; }
   const fn={dashboard:loadDashboard,fiyclients:loadFiyClients,fiyupdates:loadFiyUpdates,tpclients:loadTpClients,unlocks:loadUnlocks,coinpurchases:loadCoinPurchases,
     useractivity:loadUserActivity,listings:loadListings,users:loadUsers,sold:loadSoldReports,reports:loadReports,support:loadSupport,
-    brokers:loadBrokers,guaranteedtenant:loadGuaranteedTenantApplications}[_currentPage];
-  if(!fn) return;
-  _autoBusy=true;
-  try{ await fn(!manual);
-    const st=document.getElementById("liveStamp"); if(st) st.textContent="Updated "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"}); }
-  catch(e){ console.error("reload:",e); } finally{ _autoBusy=false; }
+    brokers:loadBrokers,guaranteedtenant:loadGuaranteedTenantApplications,promoters:loadPromoters}[_currentPage];
+  if(!fn){ if(manual) _rfUi(false,"Nothing to reload on this page"); return; }
+  const page=_currentPage, run=_autoSince=Date.now(); _autoBusy=true; let ok=true;
+  if(manual) _rfUi(true,"Refreshing…");
+  try{ await fn(!manual); }
+  catch(e){ ok=false; console.error("reload:",e); }
+  finally{
+    if(_autoSince!==run) return;               // a newer load took over after this one got stuck
+    _autoBusy=false;
+    if(_rfAgain&&page===_currentPage){ _rfAgain=false; return reloadCurrentPage(true); }
+    _rfAgain=false;
+    _rfUi(false, ok?"Updated "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"}):"Refresh failed – tap again", !ok);
+    if(manual&&ok&&page!=="dashboard") refreshFiyUpdBadge();
+  }
 }
 // (12-Dec, owner: "i will refresh admin page manually. no need to refresh it automatically") an admin tab left open
 // reloaded the dashboard (~20 database reads, 9 of them full counts) every ~15 s all day and starved the small database
