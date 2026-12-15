@@ -122,7 +122,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 15-Dec-AD51</div>
+      <div class="sidebar-sub">Admin Panel · build 15-Dec-AD52</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -600,7 +600,8 @@ tr:hover td { background:rgba(255,255,255,0.02); }
     </div>
 
     <!-- (2026-11-10, owner) Promoters: students / people who share their own link flatkhoj.com/?r=<code> and get a share of
-         the money their users pay. Weekly (Mon-Sun, India time), slab by slab on NET payments. Data: promoters_2026-11-10.sql -->
+         the money their users pay. Weekly (Mon-Sun, India time), on NET payments. Data: promoters_2026-11-10.sql
+         (15-Dec, owner) flat 50% of net sales replaced the 40/50/60/70% slabs: promoter_flat50_2026-12-15.sql -->
     <div class="page" id="pg-promoters">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px">
         <button class="btn btn-ghost" onclick="prShiftWeek(-1)">&larr; Previous week</button>
@@ -620,8 +621,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
       <div class="table-card" style="padding:14px 16px;font-size:12.5px;line-height:1.6;color:var(--ink2)">
         <b style="color:var(--ink)">Rules</b> — Each promoter shares their own link (<code>flatkhoj.com/?r=code</code>). Only accounts <b>created</b> after opening a
         promoter's link count; the first link a person opened gets the credit; the promoter's own number never counts. Every payment that user makes in the
-        <b>30 days</b> after signing up counts, on the <b>net</b> amount (after the gateway fee). Paid <b>weekly</b> (Monday–Sunday), slab by slab, starting again each week:
-        <b>40%</b> of the first ₹1,000 · <b>50%</b> of the next ₹1,000 · <b>60%</b> of the next ₹1,000 · <b>70%</b> of everything above ₹3,000.
+        <b>30 days</b> after signing up counts, on the <b>net</b> amount (after the gateway fee). Paid <b>weekly</b> (Monday–Sunday): a flat <b>50%</b> of all net sales.
       </div>
       <div class="table-card">
         <div class="table-header"><div class="ttitle" id="pr-form-title">Add a promoter</div></div>
@@ -835,8 +835,8 @@ function prMonday(d){   // Monday (India time) of the week containing d, as "YYY
 function prAddDays(ymd,n){ const d=new Date(ymd+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function prFmt(ymd){ return new Date(ymd+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"UTC"}); }
 function prRs(n){ return "₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2}); }
-function prSlab(net){ net=Number(net)||0; return net>3000?"70%":net>2000?"60%":net>1000?"50%":net>0?"40%":"—"; }
-function prNextSlab(net){ net=Number(net)||0; const nx=[[1000,"50%"],[2000,"60%"],[3000,"70%"]].find(x=>net<x[0]); return nx?`${prRs(nx[0]-net)} more for ${nx[1]}`:"top slab"; }
+// (15-Dec, owner) flat 50% of net sales -- no slabs any more (server: promoter_commission)
+function prSlab(net){ return Number(net)>0?"50%":"—"; }
 function prShiftWeek(n){ const cur=prMonday(new Date()); prWeek=n===0?cur:prAddDays(prWeek||cur,7*n); if(prWeek>cur) prWeek=cur; loadPromoters(); }
 async function loadPromoters(){
   const cur=prMonday(new Date()); if(!prWeek) prWeek=cur;
@@ -860,7 +860,7 @@ async function loadPromoters(){
     document.getElementById("pr-vis-sub").textContent=`${sum("visits_total")} in total`;
     if(!prRows.length){ tbl.innerHTML='<tr><td style="text-align:center;padding:24px;color:var(--ink3)">No promoters yet — add the first one above.</td></tr>'; return; }
     const weekOver=prWeek<cur;
-    tbl.innerHTML='<tr><th>Promoter</th><th>Link</th><th>Visits</th><th>New users</th><th>Payments</th><th>Net sales</th><th>Slab</th><th>Commission</th><th>Payout</th><th></th></tr>'+
+    tbl.innerHTML='<tr><th>Promoter</th><th>Link</th><th>Visits</th><th>New users</th><th>Payments</th><th>Net sales</th><th>Rate</th><th>Commission</th><th>Payout</th><th></th></tr>'+
       prRows.map((r,i)=>{
         const com=Number(r.commission_week)||0;
         const payout=r.paid_at
@@ -876,7 +876,7 @@ async function loadPromoters(){
           <td>${r.signups_week}<div style="font-size:11px;color:var(--ink3)">${r.signups_total} total</div></td>
           <td>${r.orders_week}<div style="font-size:11px;color:var(--ink3)">gross ${prRs(r.gross_week)}</div></td>
           <td><b>${prRs(r.net_week)}</b></td>
-          <td>${prSlab(r.net_week)}<div style="font-size:11px;color:var(--ink3)">${Number(r.net_week)>0?prNextSlab(r.net_week):""}</div></td>
+          <td>${prSlab(r.net_week)}</td>
           <td><b style="color:var(--green)">${prRs(com)}</b></td>
           <td>${payout}</td>
           <td><button class="btn btn-ghost" onclick="prEdit(${i})">Edit</button></td></tr>`;
