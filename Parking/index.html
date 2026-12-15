@@ -238,11 +238,11 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <!-- ================= MY BOOKINGS ================= -->
 <section class="view" id="v-book">
   <div class="card">
-    <h2>My bookings</h2>
+    <h2>My Bookings</h2>
     <div id="bookList"><p class="muted">Log in to see your bookings.</p></div>
   </div>
   <div class="card">
-    <h2>My cars</h2>
+    <h2>My Cars</h2>
     <p class="muted">Your pass shows the car number. A car number can be registered to only one phone number.</p>
     <div id="carList" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px">
@@ -257,12 +257,12 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
 <section class="view" id="v-spot">
   <div id="spotHome">
     <div class="card">
-      <h2>Share your parking spot</h2>
+      <h2>Share My Spot</h2>
       <p class="muted">When your spot is empty, let someone park there and earn from it. FlatKhoj keeps 20%, and you get 80%, paid to your UPI every Monday.</p>
       <div id="mySpots" style="margin-top:10px"><p class="muted">Log in with the mobile number your society allotted the spot to.</p></div>
     </div>
     <div class="card">
-      <h3>Find my spot</h3>
+      <h3>Add Spot</h3>
       <p class="muted">Don't see your spot above? Choose your society and enter your spot number.</p>
       <label class="f" for="fsSoc">Society</label><select id="fsSoc"></select>
       <label class="f" for="fsCode">Spot number</label><input type="text" id="fsCode" placeholder="e.g. B1-23">
@@ -297,13 +297,13 @@ table.t td,table.t th{padding:6px 4px;border-top:1px solid var(--border);text-al
   <div class="card"><h3>Recent bookings</h3><div class="scrollx" id="admRecent"></div></div>
 </section>
 
-<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 14-Dec-PK11</div>
+<div class="foot">FlatKhoj Parking · <a href="/support.html">Support</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>build 15-Dec-PK12</div>
 </main>
 
 <nav class="tabs" id="tabs">
   <button class="on" data-v="find" onclick="tab('find')"><span class="i">🔎</span>Find</button>
-  <button data-v="book" onclick="tab('book')"><span class="i">🎫</span>My bookings</button>
-  <button data-v="spot" onclick="tab('spot')"><span class="i">🅿️</span>My spot</button>
+  <button data-v="book" onclick="tab('book')"><span class="i">🎫</span>My Bookings</button>
+  <button data-v="spot" onclick="tab('spot')"><span class="i">🅿️</span>My Spot</button>
   <button data-v="admin" class="hide" onclick="tab('admin')"><span class="i">⚙️</span>Admin</button>
 </nav>
 
@@ -858,7 +858,7 @@ async function findMySpot(){
     if(!d.found){ err.textContent="We couldn't find that spot number in this society's list. Check the number, or contact support."; return; }
     // (29-Nov, owner) the allotted number claims the spot first, then adds this number as co-owner
     if(!d.mine){ err.innerHTML=d.claimed
-      ? `Spot ${esc(d.code)} belongs to <b>${esc(d.allottedTo)}</b>. Ask them to add your number as a <b>co-owner</b> (My spot → Spot ${esc(d.code)} → Co-owners). Then you can mark it vacant and see its wallet.`
+      ? `Spot ${esc(d.code)} belongs to <b>${esc(d.allottedTo)}</b>. Ask them to add your number as a <b>co-owner</b> (My Spot → Spot ${esc(d.code)} → Co-owners). Then you can mark it vacant and see its wallet.`
       : `Spot ${esc(d.code)} is allotted to <b>${esc(d.allottedTo)}</b> and hasn't been claimed yet. Ask them to open flatkhoj.com/parking, log in with their number, <b>claim the spot</b>, and then add your number as a <b>co-owner</b>.`; return; }
     if(d.claimed) openSpot(d.spotId); else await claimSpot(d.spotId,null);
   }catch(e){ if(e.message!=="login") err.textContent=e.message; }
