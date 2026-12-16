@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<!-- (2026-12-16, owner) A promoter's own dashboard. Reached by adding "/admin" to their link: flatkhoj.com/?r=<code>/admin
+     (fk-ref.js sends it here). Sign in = the promoter's number + the password the owner sets in admin.html -> Promoters ->
+     Portal password. Data: supabase/sql/promoter_portal_2026-12-16.sql (promoter_login / promoter_me / promoter_logout). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>FlatKhoj Promoter</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#fff;--bg2:#f7f7f5;--bg3:#f0efec;--ink:#141414;--ink2:#444;--ink3:#888;--border:#e8e8e4;--teal:#0f7b6c;--teal-bg:#e8f5f3;
+  --red:#d93025;--red-bg:#fce8e6;--gold:#b7791f;--gold-bg:#fef6e4;--green:#15803d;--radius:12px;--font:'Plus Jakarta Sans',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--bg2:#101113;--bg3:#24262a;--ink:#f1f1ef;--ink2:#c9c9c5;--ink3:#8d8d88;--border:#2d2f33;
+  --teal:#3bb8a6;--teal-bg:#123430;--red:#ff7b72;--red-bg:#3a1714;--gold:#f0b94a;--gold-bg:#3a2c10;--green:#4ade80}}
+body{font-family:var(--font);background:var(--bg2);color:var(--ink);min-height:100vh}
+.wrap{max-width:860px;margin:0 auto;padding:16px 16px 40px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--teal)}
+.grow{flex:1}
+.card{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+h1{font-size:22px;font-weight:800}h2{font-size:16px;font-weight:800;margin-bottom:10px}
+.muted{color:var(--ink3);font-size:13px}
+.btn{font-family:inherit;font-weight:700;font-size:14px;border-radius:10px;padding:10px 16px;border:1px solid var(--border);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn-solid{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn-sm{padding:6px 12px;font-size:13px}
+input{font-family:inherit;font-size:16px;width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:6px}
+label{font-size:13px;font-weight:700;color:var(--ink2);display:block;margin-top:12px}
+.err{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.stat .l{font-size:12px;color:var(--ink3);font-weight:600}
+.stat .v{font-size:24px;font-weight:800;margin-top:4px}
+.stat .s{font-size:12px;color:var(--ink3);margin-top:2px}
+.money .v{color:var(--green)}
+.due .v{color:var(--gold)}
+.hero{background:var(--teal-bg);border-color:transparent}
+.link{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.link code{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px;word-break:break-all}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--ink3);font-weight:700;font-size:12px;padding:8px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+.badge{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:2px 8px}
+.b-ok{background:var(--teal-bg);color:var(--teal)}.b-due{background:var(--gold-bg);color:var(--gold)}.b-run{background:var(--bg3);color:var(--ink2)}
+.rules{font-size:13px;line-height:1.65;color:var(--ink2)}
+.rules li{margin-left:18px}
+.hide{display:none}
+.spin{display:inline-block;width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--teal);border-radius:50%;animation:sp .8s linear infinite;vertical-align:middle}
+@keyframes sp{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="logo">Flat<span>Khoj</span> <span style="color:var(--ink3);font-weight:600;font-size:14px">· Promoter</span></div><div class="grow"></div>
+    <button class="btn btn-sm hide" id="outBtn" onclick="signOut()">Sign out</button></div>
+
+  <!-- sign in -->
+  <div class="card hide" id="loginCard" style="max-width:420px;margin:30px auto">
+    <h1>Promoter sign in</h1>
+    <p class="muted" style="margin-top:6px">Use your mobile number and the password FlatKhoj gave you.</p>
+    <label for="ph">Mobile number</label><input id="ph" type="tel" inputmode="numeric" autocomplete="username" placeholder="10-digit number">
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')signIn()">
+    <button class="btn btn-solid" style="width:100%;margin-top:16px" id="inBtn" onclick="signIn()">Sign in</button>
+    <div class="err" id="inErr"></div>
+  </div>
+
+  <div id="loading" class="card" style="text-align:center"><span class="spin"></span></div>
+
+  <!-- dashboard -->
+  <div id="dash" class="hide">
+    <div class="card hero">
+      <h1 id="hi">Hi</h1>
+      <p class="muted" id="sub" style="margin-top:4px"></p>
+      <div class="link"><code id="myLink"></code><button class="btn btn-sm" onclick="copyLink()">Copy link</button>
+        <button class="btn btn-sm" onclick="shareLink()" id="shareBtn">Share</button>
+        <button class="btn btn-sm" onclick="load(true)" id="rfBtn">↻ Refresh</button></div>
+    </div>
+
+    <div class="grid" style="margin-bottom:14px">
+      <div class="stat money"><div class="l">Total earned</div><div class="v" id="tEarned">—</div><div class="s" id="tEarnedS"></div></div>
+      <div class="stat"><div class="l">Paid to you</div><div class="v" id="tPaid">—</div><div class="s" id="tPaidS"></div></div>
+      <div class="stat due"><div class="l">To be paid</div><div class="v" id="tDue">—</div><div class="s" id="tDueS"></div></div>
+      <div class="stat"><div class="l">This week so far</div><div class="v" id="tWeek">—</div><div class="s" id="tWeekS"></div></div>
+      <div class="stat"><div class="l">Link visits</div><div class="v" id="tVis">—</div><div class="s" id="tVisS"></div></div>
+      <div class="stat"><div class="l">New users</div><div class="v" id="tSign">—</div><div class="s" id="tSignS"></div></div>
+      <div class="stat"><div class="l">Sales</div><div class="v" id="tOrd">—</div><div class="s" id="tOrdS"></div></div>
+      <div class="stat"><div class="l">Visit → sign-up</div><div class="v" id="tConv">—</div><div class="s" id="tConvS"></div></div>
+    </div>
+
+    <div class="card"><h2>Week by week</h2><p class="muted" style="margin-bottom:8px">Weeks run Monday to Sunday (India time). Each finished week is paid to your UPI.</p>
+      <div class="scroll"><table id="weeks"></table></div></div>
+
+    <div class="card"><h2>Sales from your users</h2><div class="scroll"><table id="sales"></table></div></div>
+
+    <div class="card"><h2>How you earn</h2>
+      <ul class="rules">
+        <li>Share your own link. Only people who <b>create a new FlatKhoj account</b> after opening your link count for you.</li>
+        <li>If someone opened another promoter's link first, they count for that promoter.</li>
+        <li>Every payment such a user makes in the <b>30 days</b> after signing up counts.</li>
+        <li>You get a flat <b id="rRate">50%</b> of each payment after the payment gateway's fee (<span id="rFee">2</span>%).</li>
+        <li>Paid every week to your UPI ID<span id="rUpi"></span>.</li>
+        <li>Your own number never counts.</li>
+      </ul></div>
+  </div>
+</div>
+<script>
+const SUPA_URL="https://hbvdboxyppsmcuqgbpwp.supabase.co",
+      SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidmRib3h5cHBzbWN1cWdicHdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNTIxMzUsImV4cCI6MjA4OTcyODEzNX0.h0qTsmhwSUBREHfHUx-Wxdkk12Tg58qnVwwkb-AHui4",
+      TK="fk_promoter_token";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=n=>"₹"+(Math.round((Number(n)||0)*100)/100).toLocaleString("en-IN",{maximumFractionDigits:2});
+const getTok=()=>{try{return localStorage.getItem(TK)||""}catch(e){return ""}};
+const setTok=t=>{try{t?localStorage.setItem(TK,t):localStorage.removeItem(TK)}catch(e){}};
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
+async function rpc(fn,args){
+  const r=await fetch(`${SUPA_URL}/rest/v1/rpc/${fn}`,{method:"POST",cache:"no-store",signal:AbortSignal.timeout?AbortSignal.timeout(30000):undefined,
+    headers:{apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok) throw new Error((d&&d.message)||("HTTP "+r.status));
+  return d;
+}
+function show(which){ $("loading").classList.toggle("hide",which!=="loading"); $("loginCard").classList.toggle("hide",which!=="login");
+  $("dash").classList.toggle("hide",which!=="dash"); $("outBtn").classList.toggle("hide",which!=="dash"); }
+async function signIn(){
+  const ph=$("ph").value.replace(/\D/g,"").slice(-10), pw=$("pw").value, err=$("inErr"), b=$("inBtn"); err.textContent="";
+  if(ph.length!==10){ err.textContent="Enter your 10-digit mobile number."; return; }
+  if(!pw){ err.textContent="Enter your password."; return; }
+  b.disabled=true; b.textContent="Signing in…";
+  try{
+    const tok=await rpc("promoter_login",{p_phone:ph,p_password:pw});
+    if(!tok){ err.textContent="Wrong number or password."; return; }
+    setTok(tok); $("pw").value=""; await load();
+  }catch(e){ err.textContent=e.message==="locked"?"Too many wrong tries. Please wait 15 minutes and try again."
+      :e.message==="paused"?"Your promoter account is paused. Please contact FlatKhoj."
+      :e.message==="bad"?"Wrong number or password.":"Could not sign in ("+e.message+"). Check your internet and try again."; }
+  finally{ b.disabled=false; b.textContent="Sign in"; }
+}
+async function signOut(){ const t=getTok(); setTok(""); try{ if(t) await rpc("promoter_logout",{p_token:t}); }catch(e){} show("login"); }
+let D=null;
+async function load(manual){
+  const t=getTok(); if(!t){ show("login"); return; }
+  if(manual){ $("rfBtn").disabled=true; $("rfBtn").textContent="Refreshing…"; } else if(!D) show("loading");
+  try{ D=await rpc("promoter_me",{p_token:t}); render(); show("dash"); if(manual) toast("Updated"); }
+  catch(e){ if(e.message==="signin"||e.message==="paused"){ setTok(""); show("login"); if(e.message==="paused") $("inErr").textContent="Your promoter account is paused. Please contact FlatKhoj."; }
+    else { if(!D){ show("login"); $("inErr").textContent="Could not load ("+e.message+"). Try again."; } else toast("Could not refresh. Try again."); } }
+  finally{ $("rfBtn").disabled=false; $("rfBtn").textContent="↻ Refresh"; }
+}
+const wkLabel=w=>{ const a=new Date(w+"T00:00:00"), b=new Date(a.getTime()+6*864e5), f=d=>d.toLocaleDateString("en-IN",{day:"numeric",month:"short"}); return f(a)+" – "+f(b); };
+const myLink=()=>"https://flatkhoj.com/?r="+D.code;
+function render(){
+  const T=D.totals;
+  $("hi").textContent="Hi "+(D.name||"").split(" ")[0]+" 👋";
+  $("sub").textContent="Your personal link — share it anywhere. Everything below updates when you tap Refresh.";
+  $("myLink").textContent=myLink().replace("https://","");
+  if(!navigator.share) $("shareBtn").classList.add("hide");
+  $("tEarned").textContent=rs(T.earned); $("tEarnedS").textContent=`${D.rate_pct}% of ${rs(T.net)} net sales`;
+  $("tPaid").textContent=rs(T.paid); const nPaid=D.weeks.filter(w=>w.paid_at).length; $("tPaidS").textContent=nPaid?`${nPaid} week${nPaid>1?"s":""} paid`:"nothing paid yet";
+  $("tDue").textContent=rs(T.due); $("tDueS").textContent=T.due>0?"finished weeks, payment on its way":"all finished weeks are paid";
+  $("tWeek").textContent=rs(T.this_week); $("tWeekS").textContent="paid after Sunday ("+wkLabel(D.this_week)+")";
+  const wk=D.weeks.find(w=>w.week===D.this_week)||{};
+  $("tVis").textContent=T.visits; $("tVisS").textContent=`${wk.visits||0} this week`;
+  $("tSign").textContent=T.signups; $("tSignS").textContent=`${wk.signups||0} this week · ${T.signups_counting} still in their 30 days`;
+  $("tOrd").textContent=T.orders; $("tOrdS").textContent=`${rs(T.gross)} paid by your users`;
+  $("tConv").textContent=T.visits?Math.round(T.signups*100/T.visits)+"%":"—"; $("tConvS").textContent=T.signups?`sale on ${Math.round(T.orders*100/T.signups)}% of sign-ups`:"of visits became users";
+  $("rRate").textContent=D.rate_pct+"%"; $("rFee").textContent=D.fee_pct;
+  $("rUpi").innerHTML=D.upi?` (<b>${esc(D.upi)}</b>)`:' — <b style="color:var(--red)">send FlatKhoj your UPI ID</b>';
+  $("weeks").innerHTML="<tr><th>Week</th><th>Visits</th><th>New users</th><th>Sales</th><th>Net</th><th>Your commission</th><th>Status</th></tr>"+
+    D.weeks.map(w=>{ const run=w.week===D.this_week, paid=!!w.paid_at, com=paid?w.paid_amount:w.commission;
+      const st=paid?`<span class="badge b-ok">Paid ${new Date(w.paid_at).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</span>${w.ref?`<div class="muted" style="font-size:11px">Ref ${esc(w.ref)}</div>`:""}`
+        :run?'<span class="badge b-run">Week running</span>':Number(com)>0?'<span class="badge b-due">To be paid</span>':'<span class="muted">—</span>';
+      return `<tr><td><b>${wkLabel(w.week)}</b></td><td>${w.visits}</td><td>${w.signups}</td><td>${w.orders}</td><td>${rs(w.net)}</td><td><b>${rs(com)}</b></td><td>${st}</td></tr>`; }).join("");
+  $("sales").innerHTML=D.sales.length?"<tr><th>When</th><th>User</th><th>Paid</th><th>Net</th><th>Your share</th></tr>"+
+    D.sales.map(s=>`<tr><td>${new Date(s.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</td><td>${esc(s.buyer)}</td><td>${rs(s.amount)}</td><td>${rs(s.net)}</td><td><b style="color:var(--green)">${rs(s.net*D.rate_pct/100)}</b></td></tr>`).join("")
+    :'<tr><td class="muted" style="white-space:normal">No sales yet. When a user who joined through your link pays on FlatKhoj, it shows here.</td></tr>';
+}
+async function copyLink(){ try{ await navigator.clipboard.writeText(myLink()); toast("Link copied"); }catch(e){ prompt("Copy your link:",myLink()); } }
+function shareLink(){ navigator.share({title:"FlatKhoj",text:"Find flats & flatmates without brokers on FlatKhoj",url:myLink()}).catch(()=>{}); }
+load();
+</script>
+</body>
+</html>

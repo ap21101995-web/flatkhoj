@@ -3,6 +3,9 @@
    pages send it with the OTP verify call, and the server attaches it only to a brand-new account.
    Each tab that opens a promoter link counts one visit (display only). Nothing is shown to the user. */
 (function () {
+  // (2026-12-16, owner) the promoter's own dashboard: their link + "/admin" (flatkhoj.com/?r=<code>/admin) -> promoter.html.
+  // Checked first, so opening it never counts a visit or sets a referral.
+  try { if (/^[a-z0-9]+\/admin\/?$/i.test(new URLSearchParams(location.search).get("r") || "")) { location.replace("/promoter.html"); return; } } catch (e) {}
   var KEY = "fk_ref", DAYS30 = 30 * 864e5;
   window.fkRef = function () {
     try { var o = JSON.parse(localStorage.getItem(KEY)); return o && o.c && Date.now() - o.t < DAYS30 ? o.c : ""; }

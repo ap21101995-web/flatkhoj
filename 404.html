@@ -12,6 +12,8 @@
 (function(){
   var p = location.pathname, m = p.match(/^\/parking(\/.*)?$/i);
   if (m) location.replace("/Parking" + (m[1] && m[1] !== "/" ? m[1] : "/") + location.search + location.hash);
+  // (2026-12-16) a promoter dashboard typed as flatkhoj.com/<code>/admin or flatkhoj.com/admin?r=<code> -> promoter.html
+  if (/^\/[a-z0-9]+\/admin\/?$/i.test(p) || (/^\/admin\/?$/i.test(p) && /[?&]r=/.test(location.search))) location.replace("/promoter.html");
 })();
 </script>
 <style>body{font-family:system-ui,sans-serif;background:#f6f6f3;color:#141414;text-align:center;padding:60px 16px}a{color:#6d28d9;font-weight:700}</style>
