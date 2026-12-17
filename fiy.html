@@ -253,7 +253,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 12-Dec-FIY68</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 17-Dec-FIY69</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -822,6 +822,7 @@ async function reload(){
   const fill=(d,full)=>{
     if(seq!==_reqSeq || m!==mode) return;   // the user has since toggled / changed city: a newer request owns the page
     pool=d.listings||[];
+    overlayEdits(pool);   // (17-Dec) saves made here stay shown even if this list is older than them
     if(full){ if(getUser()) setPlan(d); else renderAccount(); }
     // (18-Nov, owner) a contact unlocked earlier arrives with its number -- shown straight away, no tap-and-wait
     pool.forEach(x=>{ if(x.unlocked && x.phone) phones[String(x.id)]=x.phone; });
@@ -882,6 +883,7 @@ async function stayFresh(minAge){
     if(seq!==_reqSeq || m!==mode || city!==document.getElementById("fCity").value || _loading || busyOnPage()) return;
     _cache[k]={t:Date.now(),p:Promise.resolve(d)};
     pool=d.listings||[];
+    overlayEdits(pool);
     pool.forEach(x=>{ if(x.unlocked && x.phone) phones[String(x.id)]=x.phone; });
     if(u && u.sessionToken) setPlan(d);
     apply();
@@ -1471,6 +1473,42 @@ function applyLocal(l,field,v){
   else if(l.listing_type==="flat_wanted") l.brokerage_preference=(v==="no"?"prefno":"yes");
   else { l.has_brokerage=(v==="yes"); l.brokerage_confirmed=true; }
 }
+// (17-Dec, owner: "i am trying to save gender in FIY portal. but that just doesn't happen. again it goes off and again i have
+// to save") the save WAS in the database, but the list on screen is replaced every minute / on toggle / on reload by the public
+// file, and on a slow database that file (or the server's stored copy) can be older than the save -- so the card went back to
+// "Gender?" with the box open again. Every save is now remembered in this browser for 12 h and laid over ANY list that
+// arrives (until that list itself carries it). A save cut off by a slow server is also sent again (up to 3 tries; the server
+// answers a repeat of the same value as saved) instead of being undone at the first hiccup.
+var EDITS_KEY="fiy_saved_edits_v1", EDITS_MS=12*3600*1000;
+var _edits=null;
+function savedEdits(){
+  if(!_edits){ try{ const a=JSON.parse(localStorage.getItem(EDITS_KEY)); _edits=Array.isArray(a)?a:[]; }catch(e){ _edits=[]; } }
+  _edits=_edits.filter(x=>x && x.id && Date.now()-x.t<EDITS_MS);
+  return _edits;
+}
+function keepEdit(rec,drop){
+  const a=savedEdits().filter(x=>!(x.id===rec.id && x.field===rec.field));
+  if(!drop) a.push(rec);
+  _edits=a.slice(-300);
+  try{ localStorage.setItem(EDITS_KEY,JSON.stringify(_edits)); }catch(e){}
+}
+function stillOpen(l,field){
+  if(field==="gender") return ["","undisclosed","any"].includes(String(l.gender_preference||"").toLowerCase());
+  if(l.listing_type==="flat_wanted") return String(l.brokerage_preference||"")!=="prefno";
+  return l.brokerage_confirmed!==true;
+}
+function overlayEdits(list){
+  const ed=savedEdits(); if(!ed.length || !list || !list.length) return;
+  const want=new Map(); ed.forEach(e=>{ if(!want.has(e.id)) want.set(e.id,[]); want.get(e.id).push(e); });
+  for(const l of list){
+    const es=want.get(String(l.id)); if(!es) continue;
+    for(const e of es){
+      if(!(l.myUpdates||[]).some(u=>u.field===e.field && u.new_value===e.v))
+        l.myUpdates=(l.myUpdates||[]).concat([{field:e.field,new_value:e.v,status:e.status,credit:e.credit||0,needs:e.needs||e.field,_local:true}]);
+      if(e.status==="approved" && stillOpen(l,e.field)) applyLocal(l,e.field,e.v);
+    }
+  }
+}
 async function saveUpdate(id,field){
   const sel=document.getElementById((field==="gender"?"ug_":"ub_")+id); const v=sel&&sel.value;
   if(!v){ toast("Choose an option first."); return; }
@@ -1483,22 +1521,39 @@ async function saveUpdate(id,field){
   l.myUpdates=(l.myUpdates||[]).concat([mine]);
   if(team) applyLocal(l,field,v);         // the team's own update needs no approval: the listing changes right away
   if(mine.credit) pendingCredits+=1;
+  // remembered at once: a list swapped in while this is still saving keeps showing it too
+  const rec={id:String(id),field,v,status:mine.status,credit:mine.credit,needs:mine.needs,t:Date.now()};
+  keepEdit(rec);
   renderAccount(); render();
   toast(team ? "Updated for everyone — no approval needed for team accounts."
        : mine.credit ? `Thanks! Sent for approval. Once approved, you'll get a free contact${pendingCredits>1?` — ${pendingCredits} free contacts waiting for approval`:""}.`
        : "Thanks! Sent for approval.", team?4000:6000);
-  try{
-    const d=await fiy("update",{listingId:id,field,value:v});
+  let d=null, err=null;
+  for(let i=0;i<3 && !d;i++){
+    if(i) await new Promise(r=>setTimeout(r,i===1?2000:5000));
+    try{ d=await fiy("update",{listingId:id,field,value:v}); err=null; }
+    catch(e){ err=e; if(e.message==="login" || !e._again) break; }   // only a cut-off / busy server is worth another try
+  }
+  // the list may have been swapped while saving: the card on screen now is this row
+  const cur=pool.find(x=>String(x.id)===String(id));
+  if(d){
     mine.against=!!d.against; mine.credit=d.credit||0; if(d.needs) mine.needs=(d.needs||[]).join(",");
     if(d.approved){ mine.status="approved"; applyLocal(l,field,v); }
+    rec.status=mine.status; rec.credit=mine.credit; rec.needs=mine.needs; keepEdit(rec);
+    if(cur && cur!==l){ (cur.myUpdates||[]).forEach(u=>{ if(u._local && u.field===field && u.new_value===v) u.status=mine.status; }); overlayEdits([cur]); }
     if(typeof d.pendingCredits==="number") pendingCredits=d.pendingCredits;
     renderAccount(); render();
-  }catch(e){
+  }else{
     // not saved: back to how it was
+    keepEdit(rec,true);
     l.myUpdates=before.ups; l.gender_preference=before.g; l.has_brokerage=before.hb; l.brokerage_confirmed=before.bc; l.brokerage_preference=before.bp;
+    if(cur && cur!==l){
+      cur.myUpdates=(cur.myUpdates||[]).filter(u=>!(u._local && u.field===field && u.new_value===v));
+      if(team){ cur.gender_preference=before.g; cur.has_brokerage=before.hb; cur.brokerage_confirmed=before.bc; cur.brokerage_preference=before.bp; }
+    }
     if(mine.credit) pendingCredits=Math.max(0,pendingCredits-1);
     renderAccount(); render();
-    if(e.message!=="login") toast("Not saved: "+e.message,6000);
+    if(err && err.message!=="login") toast("Not saved: "+err.message,6000);
   }
 }
 
