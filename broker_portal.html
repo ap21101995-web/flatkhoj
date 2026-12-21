@@ -142,7 +142,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 
 <div id="app" style="display:none">
   <div class="topbar">
-    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 14-Dec-N13</span></div>
+    <div class="topbar-title">Flat<span>Khoj</span> — Broker Data Portal <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 21-Dec-N14</span></div>
     <div style="display:flex;gap:10px;align-items:center">
       <select id="bpCity" class="filter-input" style="width:auto;flex:none;font-weight:700" onchange="bpCityChanged()" title="Which city's brokers and leads to show"><option value="mumbai">Mumbai</option><option value="pune">Pune</option><option value="bengaluru">Bengaluru</option><option value="hyderabad">Hyderabad</option><option value="delhi">Delhi</option><option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="jaipur">Jaipur</option><option value="kolkata">Kolkata</option><option value="chennai">Chennai</option><option value="indore">Indore</option><option value="nashik">Nashik</option><option value="ahmedabad">Ahmedabad</option></select>
       <button class="btn btn-ghost" onclick="logout()">Sign out</button>
@@ -216,7 +216,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="page" id="pg-allBrokers" style="display:none;max-width:1250px">
     <div class="page-head">
       <div>
-        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 14-Dec-N13 · click Gender / Requirement / Areas / Date to sort</span></div>
+        <div class="ptitle" style="color:var(--gold)">All Brokers <span style="font-size:11px;font-weight:600;color:var(--ink3)">· build 21-Dec-N14 · click Gender / Requirement / Areas / Date to sort</span></div>
         <div id="abNote" style="display:none;color:var(--red);font-size:12px;margin-bottom:6px"></div><div class="psub">Seekers still waiting for approval on the main site. "Brokers" shows who can get each one (area tagged, or already in their Potential Data, and not shared with them in the last 15 days) &mdash; remove anyone with &times;. Download Excel makes one file per broker and ticks the lead in their Potential Data. "Approve" approves the listing so that ONLY the brokers you kept receive it.</div>
       </div>
       <button class="btn btn-ghost" onclick="abBack()">&larr; Back to brokers</button>
@@ -684,9 +684,19 @@ function pdOnReturn(){
 // broker's own list. The daily client script only writes rows for chats it reads in a run, so a broker
 // enabled (or with areas changed) after a lead came in never got that lead's row. Same area rule as the
 // All Brokers dialog (abAreaMatch); only seekers still waiting for approval, within the last 15 days.
-async function bfMissingLeads(cutoffIso){
+// (21-Dec, owner: "broker portal is extremely slow to load") a broker added / given new areas had hundreds of missing
+// leads, saved ONE AT A TIME (Avinash: 510 saves, ~90 s before his list showed, every other page slowed meanwhile), and a
+// second open while that ran saved them all again (193 duplicates). Now: one run per broker at a time, the broker's
+// rows are re-checked just before saving, and the missing rows go in batches of 200 (a few requests instead of hundreds).
+const _bfRunning={};
+function bfMissingLeads(cutoffIso){
+  const bid=currentBrokerId;
+  if(!bid) return Promise.resolve();
+  if(!_bfRunning[bid]) _bfRunning[bid]=bfMissingLeadsRun(bid,cutoffIso).finally(()=>{ delete _bfRunning[bid]; });
+  return _bfRunning[bid];
+}
+async function bfMissingLeadsRun(bid,cutoffIso){
   try{
-    const bid=currentBrokerId;
     const br=(await supaGet(`brokers?id=eq.${bid}&select=id,areas,city`))[0]; if(!br) return;
     const city=abNorm(br.city||"mumbai");
     // (11-Dec) read WITHOUT the message texts (~800 KB for ~900 seekers, most never needed); only the few missing leads
@@ -710,16 +720,19 @@ async function bfMissingLeads(cutoffIso){
     (await supaGetAllChunkedIn("listings?select=id,raw_whatsapp_text&","id",todo.map(l=>String(l.id)))).forEach(r=>{ tx[String(r.id)]=r.raw_whatsapp_text; });
     todo.forEach(l=>{ l.raw_whatsapp_text=tx[String(l.id)]??null; });
     Object.assign(abPostedMap, await abLoadPosted(todo));   // (01-Dec) abLoadPosted now returns the times instead of setting them
-    for(const l of todo){
+    // (21-Dec) re-read this broker's numbers right before saving: another tab may have saved them meanwhile
+    const nowHave=new Set((await supaGetAll(`broker_portal_leads?broker_id=eq.${bid}&or=(status.eq.pending,and(status.eq.sent,sent_at.gte.${cutoffIso}))&select=phone`)).map(r=>abDigits(r.phone)));
+    const f=x=>String(x||"").trim().replace(/\s+/g," ").toLowerCase();
+    const newRows=todo.filter(l=>!nowHave.has(abDigits(l.custom_contact_phone))).map(l=>{
       const ph=abDigits(l.custom_contact_phone), g=l.gender_preference||"Undisclosed", rq=abReq(l), ar=abAreasText(l);
-      const f=x=>String(x||"").trim().replace(/\s+/g," ").toLowerCase();
-      await abInsert("broker_portal_leads",{
+      return {
         broker_id:bid, phone:ph, gender:g, requirement:rq, areas:ar,
         raw_whatsapp_text:l.raw_whatsapp_text||null, whatsapp_group_name:l.whatsapp_group_name||null,
         posted_at:abPostedIso(l)||l.created_at||null, status:"pending",
         dedupe_key:[bid,ph,f(g),f(rq),f(ar)].join(":")
-      });
-    }
+      };
+    });
+    for(let i=0;i<newRows.length;i+=200) await abInsert("broker_portal_leads",newRows.slice(i,i+200));
   }catch(e){ console.error("backfill of missing leads failed",e); }
 }
 
