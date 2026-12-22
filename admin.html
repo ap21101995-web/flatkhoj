@@ -122,7 +122,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 16-Dec-AD54</div>
+      <div class="sidebar-sub">Admin Panel · build 22-Dec-AD55</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -796,7 +796,11 @@ async function loadFiyClients(_afterReconcile){
     if(!_afterReconcile) fetch(`${SUPA_URL}/functions/v1/fiy`,{method:"POST",headers:{apikey:SUPA_KEY,Authorization:`Bearer ${SUPA_KEY}`,"Content-Type":"application/json","x-admin-token":authToken()},body:JSON.stringify({action:"admin_reconcile"})})
       .then(r=>r.json()).then(d=>{ if(d&&Array.isArray(d.orders)&&d.orders.some(o=>o.cashfree==="PAID"||o.cashfree==="EXPIRED"||o.cashfree==="TERMINATED")&&_currentPage==="fiyclients") loadFiyClients(true); }).catch(()=>{});
     // (2026-11-27) ONE database call (admin_fiy_clients) instead of ~8 one after another; the test login is already left out
-    const all=await supaRpc("admin_fiy_clients")||{};
+    // (22-Dec, owner: "Could not load FIY clients") an expired / dropped sign-in or a dropped connection used to end in a bare
+    // error: now the sign-in is renewed and the read tried once more before giving up
+    let all;
+    try{ all=await supaRpc("admin_fiy_clients")||{}; }
+    catch(e1){ console.warn("admin_fiy_clients, trying again:",e1); await refreshSession(); await new Promise(r=>setTimeout(r,800)); all=await supaRpc("admin_fiy_clients")||{}; }
     const orders=all.orders||[], unlocks=all.unlocks||[], passes=all.passes||[], us=all.users||[], ls=all.listings||[];
     const by={};const u=id=>by[id]||(by[id]={id,paid:0,orders:[],unlocks:[],passes:[],last:null});
     (orders||[]).forEach(o=>{const c=u(o.user_id);c.paid+=Number(o.amount)||0;c.orders.push(o);const t=o.paid_at||o.created_at;if(!c.last||fiyT(t)>fiyT(c.last))c.last=t});
@@ -823,7 +827,10 @@ async function loadFiyClients(_afterReconcile){
       return `<tr><td>${lnk(tpEsc(usr.phone)||"(no phone)")}${usr.name?`<div style="font-size:12px;color:var(--ink3)">${tpEsc(usr.name)}</div>`:""}</td><td>${lnk(fiyRs(r.paid))}</td><td>${lnk(r.unlocks.length)}${nFree?`<div style="font-size:12px;color:var(--ink3)">${nFree} free</div>`:""}</td>
         <td>${pass?`<span class="badge b-ok">Active till ${new Date(pass.expires_at).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</span>`:(r.passes.length?'<span class="badge b-warn">Expired</span>':"—")}</td>
         <td>${fiyDate(r.last)}</td></tr>`}).join("");
-  }catch(t){console.error("loadFiyClients:",t);tbl.innerHTML='<tr><td style="text-align:center;padding:24px;color:var(--red)">Could not load FIY clients.</td></tr>'}
+  }catch(t){console.error("loadFiyClients:",t);
+    const m=String((t&&t.message)||t||""), signin=/jwt|not allowed|401|403|expired/i.test(m);
+    tbl.innerHTML='<tr><td style="text-align:center;padding:24px;color:var(--red)">Could not load FIY clients'+(signin?' — your admin sign-in has run out. Please sign out and sign in again.':'.')+
+      '<div style="font-size:12px;color:var(--ink3);margin-top:6px">'+tpEsc(m)+'</div><button class="btn btn-teal" style="margin-top:10px" onclick="loadFiyClients()">Try again</button></td></tr>'}
 }
 const fiyT=t=>Date.parse(t||0)||0;
 // ---------- (2026-11-10, owner) Promoters ----------
