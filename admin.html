@@ -122,7 +122,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 22-Dec-AD55</div>
+      <div class="sidebar-sub">Admin Panel · build 22-Dec-AD56</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -715,7 +715,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
 </div>
 
 <script>
-const SUPA_URL="https://hbvdboxyppsmcuqgbpwp.supabase.co",SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidmRib3h5cHBzbWN1cWdicHdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNTIxMzUsImV4cCI6MjA4OTcyODEzNX0.h0qTsmhwSUBREHfHUx-Wxdkk12Tg58qnVwwkb-AHui4",ADMIN_PW="Owner_Aditya_2026",HELPER_PHONE="9225248222",HELPER_PW="MushMush",HELPER2_PHONE="8001517396",HELPER2_PW="arbaz",HELPER3_PHONE="9960395782",HELPER3_PW="9960395782",ADMIN2_PW="9004325226";let currentRole=null,ADMIN_SESSION_TOKEN=null,ADMIN_REFRESH_TOKEN=null;
+const SUPA_URL="https://hbvdboxyppsmcuqgbpwp.supabase.co",SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhidmRib3h5cHBzbWN1cWdicHdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNTIxMzUsImV4cCI6MjA4OTcyODEzNX0.h0qTsmhwSUBREHfHUx-Wxdkk12Tg58qnVwwkb-AHui4";let currentRole=null,ADMIN_SESSION_TOKEN=null,ADMIN_REFRESH_TOKEN=null;
 function authToken(){return ADMIN_SESSION_TOKEN||SUPA_KEY}
 // (15-Dec, owner: "clicking on refresh on admin panel doesn't work smoothly. at times, doesnt refresh at all") a database
 // read that never answered kept the page "busy" for ever, so every later Refresh click was silently ignored. Every
