@@ -349,7 +349,7 @@ body {
 <script src="fk-brand.js"></script>
 </head>
 <body>
-<div id="fkVersionBadge">listing_detail.html · build 2026-11-10 NC3</div>
+<div id="fkVersionBadge">listing_detail.html · build 2026-12-28 NC4</div>
 <script>
 // Run immediately - hide owner controls for non-owners initially
 // showOwnerControls() will show it later if user is poster/claimed
@@ -895,7 +895,14 @@ function renderListing(){
   } else if (typeof listing.areas === 'string' && listing.areas.length > 0) {
     areasArr = [listing.areas];
   }
-  const areas = areasArr.length > 0 ? areasArr.join(' / ') : 'Mumbai';
+  // (2026-12-28, owner: a Bengaluru listing -- HSR Layout, Kudlu Gate -- showed "..., Mumbai") the page said Mumbai for EVERY
+  // listing; it now shows the listing's own city (Mumbai only when the listing has none)
+  const CITY_LABEL={mumbai:'Mumbai',pune:'Pune',bengaluru:'Bengaluru',hyderabad:'Hyderabad',gurugram:'Gurugram',delhi:'Delhi',
+    noida:'Noida',ahmedabad:'Ahmedabad',jaipur:'Jaipur',chennai:'Chennai',kolkata:'Kolkata',indore:'Indore',nashik:'Nashik'};
+  const cityKey=String(listing.city||'mumbai').toLowerCase();
+  const cityName=CITY_LABEL[cityKey] || (cityKey.charAt(0).toUpperCase()+cityKey.slice(1));
+  const areas = areasArr.length > 0 ? areasArr.join(' / ') : cityName;
+  document.title = 'Listing Details — FlatKhoj ' + cityName;
 
   // Show photo gallery only for non flat_wanted listings
   if (listing.listing_type !== 'flat_wanted') {
@@ -968,7 +975,7 @@ function renderListing(){
     : listing.description ? listing.description.slice(0, 80)
     : listing.listing_type === 'flat_listing' ? 'Full ' + (listing.flat_type && listing.flat_type !== 'Undisclosed' ? listing.flat_type : 'Flat') + ' available in ' + areas
     : 'Listing in ' + areas;
-  document.getElementById('listingLocation').textContent=areas+', Mumbai';
+  document.getElementById('listingLocation').textContent=(areas===cityName?cityName:areas+', '+cityName);
 
   // Price — label depends on type
   // (2026-10-29) The label used to be left blank when rent_amount was missing, so "Not
