@@ -253,7 +253,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 26-Dec-FIY70</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 28-Dec-FIY71</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -1509,9 +1509,34 @@ function overlayEdits(list){
     }
   }
 }
+// (28-Dec, owner: "when someone edits the gender or brokerage thing, ask them once with a pop-up whether asked the poster
+// before confirming here? i suspect users are simply editing what they want and not what it actually is") -- every user
+// update first asks whether the POSTER confirmed it; "Not yet" saves nothing. Team accounts are not asked.
+function askPosterConfirmed(field,label){
+  return new Promise(resolve=>{
+    const back=document.createElement("div");
+    back.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px";
+    const what=field==="gender"?"who the place is for":"whether brokerage applies";
+    back.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:20px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:15px;line-height:1.45">
+      <div style="font-weight:800;font-size:17px;margin-bottom:8px">Did the poster tell you this?</div>
+      <div style="color:#444;margin-bottom:6px">You are setting <b>${esc(label)}</b>.</div>
+      <div style="color:#444;margin-bottom:16px">Please update ${what} only if you asked the poster and this is what they said. Other people rely on it.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" data-a="yes" style="flex:1;min-width:140px;border:none;border-radius:10px;padding:11px 12px;background:#0f7b6c;color:#fff;font-weight:700;font-size:14px;cursor:pointer">Yes, the poster told me</button>
+        <button type="button" data-a="no" style="flex:1;min-width:120px;border:1.5px solid #ccc;border-radius:10px;padding:11px 12px;background:#fff;color:#333;font-weight:700;font-size:14px;cursor:pointer">Not yet</button>
+      </div></div>`;
+    const done=a=>{ back.remove(); resolve(a==="yes"); };
+    back.addEventListener("click",e=>{ const b=e.target.closest("button[data-a]"); if(b) done(b.dataset.a); else if(e.target===back) done("no"); });
+    document.body.appendChild(back);
+  });
+}
 async function saveUpdate(id,field){
   const sel=document.getElementById((field==="gender"?"ug_":"ub_")+id); const v=sel&&sel.value;
   if(!v){ toast("Choose an option first."); return; }
+  if(!team){
+    const label=(sel.options[sel.selectedIndex]||{}).text||v;
+    if(!(await askPosterConfirmed(field,label))){ toast("Not saved. Please ask the poster first, then update it here.",5000); return; }
+  }
   const l=pool.find(x=>String(x.id)===String(id)); if(!l) return;
   const btn=sel.parentElement && sel.parentElement.querySelector("button");
   if(btn){ if(btn.disabled) return; btn.disabled=true; btn.classList.add("busy"); btn.innerHTML='<span class="spin"></span>Saving…'; }
