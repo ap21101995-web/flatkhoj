@@ -122,7 +122,7 @@ tr:hover td { background:rgba(255,255,255,0.02); }
   <div class="sidebar">
     <div class="sidebar-logo">
       <div class="sidebar-logo-text">Flat<span>Khoj</span></div>
-      <div class="sidebar-sub">Admin Panel · build 22-Dec-AD56</div>
+      <div class="sidebar-sub">Admin Panel · build 29-Dec-AD57</div>
     </div>
     <div class="nav-item active" onclick="go('dashboard',this)"><span>📊</span> Dashboard</div>
     <div class="nav-item" onclick="go('coinpurchases',this)"><span>🪙</span> Coin Purchases</div>
@@ -613,7 +613,10 @@ tr:hover td { background:rgba(255,255,255,0.02); }
           <input class="filter-input" id="pr-fee" type="number" min="0" max="10" step="0.01" style="width:80px;margin-left:6px" onchange="prSetFee(this.value)"> %</label>
         <button class="btn btn-ghost" onclick="prPasswords()" title="Promoters see their own figures at their link + /admin">🔑 Portal passwords</button>
       </div>
-      <div class="stats-grid" style="margin-bottom:16px">
+      <!-- (29-Dec, AD57, owner: "i cannot see overall commission to be paid ... if I havent paid anything yet, i will miss previous
+           payments. so show Payable amount") all-weeks totals from rpc promoter_totals (supabase/sql/promoter_totals_2026-12-29.sql) -->
+      <div class="stats-grid" style="margin-bottom:16px;grid-template-columns:repeat(5,1fr)">
+        <div class="stat-card" style="border:2px solid var(--gold)"><div class="stat-label">Payable — all weeks not paid yet</div><div class="stat-value" id="pr-payable" style="color:var(--gold)">—</div><div class="stat-sub" id="pr-payable-sub">—</div></div>
         <div class="stat-card"><div class="stat-label">Net sales by promoters' users</div><div class="stat-value" id="pr-net">—</div><div class="stat-sub" id="pr-net-sub">this week</div></div>
         <div class="stat-card"><div class="stat-label">Commission this week</div><div class="stat-value" id="pr-com">—</div><div class="stat-sub" id="pr-com-sub">—</div></div>
         <div class="stat-card"><div class="stat-label">New users via links</div><div class="stat-value" id="pr-sign">—</div><div class="stat-sub" id="pr-sign-sub">—</div></div>
@@ -879,8 +882,16 @@ async function loadPromoters(){
   document.getElementById("pr-next").disabled=prWeek>=cur;
   if(!prRows.length) tbl.innerHTML='<tr><td style="text-align:center;padding:24px;color:var(--ink3)">Loading…</td></tr>';
   try{
-    const [rows,set]=await Promise.all([supaRpc("promoter_week_report",{p_week:prWeek}), supaGet("promoter_settings?select=fee_pct&id=eq.1")]);
+    const [rows,set,tots]=await Promise.all([supaRpc("promoter_week_report",{p_week:prWeek}), supaGet("promoter_settings?select=fee_pct&id=eq.1"),
+      supaRpc("promoter_totals").catch(e=>{ console.error("promoter_totals:",e); return null; })]);
     prRows=rows||[];
+    // (29-Dec, AD57) all-weeks totals: earned / paid / payable (= every week not marked paid, this running week included)
+    const tot=new Map((tots||[]).map(t=>[t.promoter_id,t]));
+    { const T=k=>(tots||[]).reduce((a,t)=>a+Number(t[k]||0),0), el=document.getElementById("pr-payable"), sub=document.getElementById("pr-payable-sub");
+      if(!tots){ el.textContent="?"; sub.textContent="could not load the totals"; }
+      else { el.textContent=prRs(T("payable"));
+        sub.textContent=`${prRs(T("payable_done_weeks"))} for finished weeks + ${prRs(T("payable_this_week"))} this week so far · earned ${prRs(T("earned"))}, paid ${prRs(T("paid"))}`; } }
+    const wkList=ws=>(ws||[]).map(w=>prFmt(String(w).slice(0,10))).join(", ");
     const fee=document.getElementById("pr-fee"); if(document.activeElement!==fee && set && set[0]) fee.value=Number(set[0].fee_pct);
     const sum=k=>prRows.reduce((a,r)=>a+Number(r[k]||0),0);
     const unpaid=prRows.filter(r=>Number(r.commission_week)>0 && !r.paid_at).reduce((a,r)=>a+Number(r.commission_week),0);
@@ -894,7 +905,7 @@ async function loadPromoters(){
     document.getElementById("pr-vis-sub").textContent=`${sum("visits_total")} in total`;
     if(!prRows.length){ tbl.innerHTML='<tr><td style="text-align:center;padding:24px;color:var(--ink3)">No promoters yet — add the first one above.</td></tr>'; return; }
     const weekOver=prWeek<cur;
-    tbl.innerHTML='<tr><th>Promoter</th><th>Link</th><th>Visits</th><th>New users</th><th>Payments</th><th>Net sales</th><th>Rate</th><th>Commission</th><th>Payout</th><th></th></tr>'+
+    tbl.innerHTML='<tr><th>Promoter</th><th>Link</th><th>Visits</th><th>New users</th><th>Payments</th><th>Net sales</th><th>Rate</th><th>Commission</th><th>Payout</th><th>Payable (all weeks)</th><th></th></tr>'+
       prRows.map((r,i)=>{
         const com=Number(r.commission_week)||0;
         const payout=r.paid_at
@@ -913,6 +924,10 @@ async function loadPromoters(){
           <td>${prSlab(r.net_week)}</td>
           <td><b style="color:var(--green)">${prRs(com)}</b></td>
           <td>${payout}</td>
+          <td>${(()=>{ const t=tot.get(r.promoter_id); if(!t) return "—"; const p=Number(t.payable)||0;
+            return `<b style="color:${p>0?"var(--gold)":"var(--ink3)"}">${prRs(p)}</b>`
+              +(p>0?`<div style="font-size:11px;color:var(--ink3)">week${(t.unpaid_weeks||[]).length===1?"":"s"} of ${wkList(t.unpaid_weeks)}</div>`:"")
+              +`<div style="font-size:11px;color:var(--ink3)">earned ${prRs(t.earned)} · paid ${prRs(t.paid)}</div>`; })()}</td>
           <td><button class="btn btn-ghost" onclick="prEdit(${i})">Edit</button></td></tr>`;
       }).join("");
   }catch(e){ console.error("loadPromoters:",e); tbl.innerHTML=`<tr><td style="text-align:center;padding:24px;color:var(--red)">Could not load promoters (${tpEsc(e.message)}).</td></tr>`; }
