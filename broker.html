@@ -94,9 +94,9 @@ window._HYD_HIER={"HITEC City / Madhapur": {"HITEC City / Madhapur": {"HITEC Cit
         <option value="pune" disabled>🏰 Pune — Coming Soon</option>
         <option value="bengaluru" disabled>🌆 Bengaluru — Coming Soon</option>
         <option value="hyderabad" disabled>🏛️ Hyderabad — Coming Soon</option>
-        <option value="delhi" disabled>🏯 Delhi — Coming Soon</option>
-        <option value="gurugram" disabled>🏙️ Gurugram — Coming Soon</option>
-        <option value="noida" disabled>🌇 Noida — Coming Soon</option>
+        <option value="delhi">🏯 Delhi</option>
+        <option value="gurugram">🏙️ Gurugram</option>
+        <option value="noida">🌇 Noida</option>
         <option value="jaipur" disabled>🏰 Jaipur — Coming Soon</option>
         <option value="kolkata" disabled>🌉 Kolkata — Coming Soon</option>
         <option value="chennai" disabled>🛕 Chennai — Coming Soon</option>
@@ -192,9 +192,11 @@ function getActiveHier(){
   if(c==='pune') return (window._PUNE_HIER||PUNE_HIER||{});
   if(c==='bengaluru') return (window._BLR_HIER||{});
   if(c==='hyderabad') return (window._HYD_HIER||{});
-  if(c==='delhi') return (window._DEL_HIER||{});
-  if(c==='gurugram') return (window._GGN_HIER||{});
-  if(c==='noida') return (window._NOI_HIER||{});
+  // (31-Dec, owner: NCR open to brokers) these lists are group -> zone -> localities; the picker below draws Mumbai's
+  // group -> area -> side -> localities, so each zone becomes an area with one side (that tier is then skipped)
+  if(c==='delhi') return _fourLevel(window._DEL_HIER);
+  if(c==='gurugram') return _fourLevel(window._GGN_HIER);
+  if(c==='noida') return _fourLevel(window._NOI_HIER);
   if(c==='jaipur') return (window._JAI_HIER||{});
   if(c==='kolkata') return (window._KOL_HIER||{});
   if(c==='chennai') return (window._CHN_HIER||{});
@@ -203,6 +205,8 @@ function getActiveHier(){
   if(c==='ahmedabad') return (window._AHM_HIER||{});
   return HIER;
 }
+
+function _fourLevel(h){var o={};Object.keys(h||{}).forEach(function(g){o[g]={};Object.keys(h[g]).forEach(function(z){var v=h[g][z];o[g][z]=Array.isArray(v)?(function(){var d={};d[z]=v;return d;})():v;});});return o;}
 
 function isAdminUser(){
   try{
@@ -216,6 +220,9 @@ var sel=new Set();
 var selPlan=null;
 var billing='monthly';
 
+// (31-Dec, owner: "gurugram/noida/delhi work just like mumbai") cities open to every broker; the rest stay admin-only
+var PUBLIC_CITIES=['mumbai','gurugram','noida','delhi'];
+function isPublicCity(c){return PUBLIC_CITIES.indexOf(c)>=0;}
 var CITY_META={
   mumbai:{name:'Mumbai',emoji:'🌉',color:'#0f7b6c',bg:'#e8f5f2'},
   pune:{name:'Pune',emoji:'🏰',color:'#7c3aed',bg:'#f5f0ff'},
@@ -239,6 +246,7 @@ function setupCityDropdown(){
   ['pune','bengaluru','hyderabad','delhi','gurugram','noida','jaipur','kolkata','chennai','indore','nashik','ahmedabad'].forEach(function(c){
     var opt=dd.querySelector('option[value="'+c+'"]');
     if(!opt)return;
+    if(isPublicCity(c)){ opt.disabled=false; opt.textContent=CITY_META[c].emoji+' '+CITY_META[c].name; return; }
     if(admin){
       opt.disabled=false;
       opt.textContent=CITY_META[c].emoji+' '+CITY_META[c].name+' — Admin Access';
@@ -248,14 +256,14 @@ function setupCityDropdown(){
     }
   });
   var saved=localStorage.getItem('fk_city')||'mumbai';
-  if(!admin&&saved!=='mumbai')saved='mumbai';
+  if(!admin&&!isPublicCity(saved))saved='mumbai';
   dd.value=saved;
   handleCityChange(saved);
 }
 
 function handleCityChange(city){
   if(!CITY_META[city])city='mumbai';
-  if(city!=='mumbai'&&!isAdminUser()){
+  if(!isPublicCity(city)&&!isAdminUser()){
     alert(CITY_META[city].name+' is coming soon! Stay tuned.');
     document.getElementById('citySelect').value='mumbai';
     city='mumbai';
@@ -275,7 +283,7 @@ function selectCity(city){
   }
   var badge=document.getElementById('cityBadge');
   if(badge){
-    if(city!=='mumbai'&&isAdminUser()){
+    if(!isPublicCity(city)&&isAdminUser()){
       badge.style.display='block';
       badge.textContent='ADMIN ACCESS';
       badge.style.background=meta.bg;
@@ -470,14 +478,17 @@ function refreshPills(){
   document.querySelectorAll('.area-pill').forEach(function(p){
     p.classList.toggle('selected',sel.has(p.dataset.area));
   });
-  Object.entries(HIER).forEach(function(lineEntry){
+  // (31-Dec) counts over the city's OWN list (was always Mumbai's HIER), and an area may hold sides -> localities
+  // (Mumbai) or localities straight away -- subs.filter threw for Mumbai, so the counts and the summary never updated
+  function _leaves(v){return Array.isArray(v)?v:[].concat.apply([],Object.keys(v||{}).map(function(k){return _leaves(v[k]);}));}
+  Object.entries(getActiveHier()).forEach(function(lineEntry){
     var line=lineEntry[0],majors=lineEntry[1];
     var ls=line.replace(/[^a-z0-9]/gi,'_');
     var lineCount=0;
     Object.entries(majors).forEach(function(majorEntry){
       var major=majorEntry[0],subs=majorEntry[1];
       var ms=major.replace(/[^a-z0-9]/gi,'_');
-      var n=subs.filter(function(a){return sel.has(a);}).length;
+      var n=_leaves(subs).filter(function(a){return sel.has(a);}).length;
       var mc=document.getElementById('mc-'+ms);if(mc)mc.textContent=n>0?n+' selected':'';
       lineCount+=n;
     });

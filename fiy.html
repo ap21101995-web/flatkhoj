@@ -8,7 +8,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#6d28d9">
-<title>FlatKhoj — Find Flatmates & Rooms for Rent — Mumbai</title>
+<title>FlatKhoj — Find Flatmates & Rooms for Rent — Mumbai, Gurugram, Noida, Delhi</title>
 <meta name="description" content="Search every flat, room, PG and flatmate requirement FlatKhoj has found, filter it your way, and contact the poster directly. Or post your own requirement.">
 <meta property="og:title" content="FlatKhoj — Find Flatmates & Rooms for Rent">
 <meta property="og:description" content="Search every flat, room, PG and flatmate requirement FlatKhoj has found and contact the poster directly.">
@@ -253,7 +253,7 @@ select.inp option:disabled { color:#bbb; }
 <body>
 
 <div class="topbar">
-  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 29-Dec-FIY74</small></a>
+  <a class="brand" href="./">Flat<span>Khoj</span> · Find it Yourself<small>build 31-Dec-FIY75</small></a>
   <div class="acct" id="acct"></div>
 </div>
 
@@ -271,8 +271,9 @@ select.inp option:disabled { color:#bbb; }
         <option value="mumbai" selected>Mumbai</option>
         <!-- (2026-11-11, owner) only Mumbai is open to users for now; the other cities keep loading data in the background
              (pipelines unchanged) -- to open one again, give it back its value="..." and remove "disabled" -->
-        <option disabled>Pune — coming soon</option><option disabled>Bengaluru — coming soon</option><option disabled>Gurugram — coming soon</option><option disabled>Hyderabad — coming soon</option>
-        <option disabled>Delhi — coming soon</option><option disabled>Noida — coming soon</option>
+        <!-- (31-Dec, FIY75, owner: "gurugram/noida/delhi work just like mumbai") Gurugram, Noida and Delhi open to everyone -->
+        <option value="gurugram">Gurugram</option><option value="noida">Noida</option><option value="delhi">Delhi</option>
+        <option disabled>Pune — coming soon</option><option disabled>Bengaluru — coming soon</option><option disabled>Hyderabad — coming soon</option>
         <option disabled>Chennai — coming soon</option><option disabled>Kolkata — coming soon</option><option disabled>Ahmedabad — coming soon</option>
         <option disabled>Jaipur — coming soon</option><option disabled>Indore — coming soon</option><option disabled>Nashik — coming soon</option>
       </select></div>
@@ -1608,7 +1609,7 @@ document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==
 window.addEventListener("pagehide",saveScroll);
 // (2026-11-12, owner) only Mumbai is open to users -- the owner's own login also sees the other live cities (same owner
 // numbers / isOwner flag as main.html's unlockPuneIfAdmin). Their data was always served; this only un-greys the choice.
-const OWNER_PHONES=["9538584612","9004325226"], OWNER_CITIES={pune:"Pune",bengaluru:"Bengaluru",gurugram:"Gurugram",hyderabad:"Hyderabad",noida:"Noida",delhi:"Delhi"};
+const OWNER_PHONES=["9538584612","9004325226"], OWNER_CITIES={pune:"Pune",bengaluru:"Bengaluru",hyderabad:"Hyderabad"};
 function isOwnerLogin(){ const u=getUser()||{}; const p=String(u.phone||"").replace(/\D/g,"").slice(-10); return OWNER_PHONES.includes(p)||u.isOwner===true||u.isOwner==="true"; }
 function ownerCities(){
   if(!isOwnerLogin()) return;

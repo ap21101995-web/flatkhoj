@@ -642,7 +642,7 @@ const AREA_COORDS = window._AC || {};
 <script src="fk-brand.js"></script>
 </head>
 <body>
-<div id="fkVersionBadge">main.html · build 2026-12-29 NC11</div>
+<div id="fkVersionBadge">main.html · build 2026-12-31 NC12</div>
 <script>
 // (2026-10-29) Owner-only file/date stamp, same pattern as listing_detail.html/post_form.html,
 // so you can tell at a glance whether a deploy of THIS file actually went live. Bump the
@@ -845,7 +845,7 @@ function unlockHyderabadIfAdmin(){
     }
   }catch(e){}
 }
-function handleDelhiClick(){
+function handleDelhiClick(){setCity('delhi');return;/* (31-Dec, NC12, owner: "work just like mumbai") open to everyone */
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
@@ -861,7 +861,7 @@ function unlockDelhiIfAdmin(){
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
-    var isAdmin=ph==='9538584612'||ph==='9004325226'||u.isOwner===true||u.isOwner==='true';
+    var isAdmin=true;
     var btn=document.getElementById('cityBtn-delhi');
     if(!btn)return;
     if(isAdmin){
@@ -870,14 +870,14 @@ function unlockDelhiIfAdmin(){
       btn.style.border='2px solid #8b5cf6';
       btn.onclick=function(){setCity('delhi');};
       var lbl=document.getElementById('delhiLabel');
-      if(lbl){lbl.textContent='Admin Preview';lbl.style.color='#8b5cf6';}
+      if(lbl){lbl.textContent='Now live';lbl.style.color='#8b5cf6';}
       var badge=document.getElementById('delhiBadge');
-      if(badge){badge.textContent='ADMIN';badge.style.background='#f5f0ff';badge.style.color='#8b5cf6';}
+      if(badge){badge.textContent='NEW';badge.style.background='#f5f0ff';badge.style.color='#8b5cf6';}
       btn.querySelectorAll('div').forEach(function(d){d.style.filter='none';});
     }
   }catch(e){}
 }
-function handleGurugramClick(){
+function handleGurugramClick(){setCity('gurugram');return;/* (31-Dec, NC12, owner: "work just like mumbai") open to everyone */
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
@@ -893,7 +893,7 @@ function unlockGurugramIfAdmin(){
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
-    var isAdmin=ph==='9538584612'||ph==='9004325226'||u.isOwner===true||u.isOwner==='true';
+    var isAdmin=true;
     var btn=document.getElementById('cityBtn-gurugram');
     if(!btn)return;
     if(isAdmin){
@@ -902,14 +902,14 @@ function unlockGurugramIfAdmin(){
       btn.style.border='2px solid #06b6d4';
       btn.onclick=function(){setCity('gurugram');};
       var lbl=document.getElementById('gurugramLabel');
-      if(lbl){lbl.textContent='Admin Preview';lbl.style.color='#06b6d4';}
+      if(lbl){lbl.textContent='Now live';lbl.style.color='#06b6d4';}
       var badge=document.getElementById('gurugramBadge');
-      if(badge){badge.textContent='ADMIN';badge.style.background='#e8fcff';badge.style.color='#06b6d4';}
+      if(badge){badge.textContent='NEW';badge.style.background='#e8fcff';badge.style.color='#06b6d4';}
       btn.querySelectorAll('div').forEach(function(d){d.style.filter='none';});
     }
   }catch(e){}
 }
-function handleNoidaClick(){
+function handleNoidaClick(){setCity('noida');return;/* (31-Dec, NC12, owner: "work just like mumbai") open to everyone */
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
@@ -925,7 +925,7 @@ function unlockNoidaIfAdmin(){
   try{
     var u=JSON.parse(localStorage.getItem('fmh_user')||'{}');
     var ph=String(u.phone||'').replace(/\D/g,'').slice(-10);
-    var isAdmin=ph==='9538584612'||ph==='9004325226'||u.isOwner===true||u.isOwner==='true';
+    var isAdmin=true;
     var btn=document.getElementById('cityBtn-noida');
     if(!btn)return;
     if(isAdmin){
@@ -934,9 +934,9 @@ function unlockNoidaIfAdmin(){
       btn.style.border='2px solid #10b981';
       btn.onclick=function(){setCity('noida');};
       var lbl=document.getElementById('noidaLabel');
-      if(lbl){lbl.textContent='Admin Preview';lbl.style.color='#10b981';}
+      if(lbl){lbl.textContent='Now live';lbl.style.color='#10b981';}
       var badge=document.getElementById('noidaBadge');
-      if(badge){badge.textContent='ADMIN';badge.style.background='#e6faf0';badge.style.color='#10b981';}
+      if(badge){badge.textContent='NEW';badge.style.background='#e6faf0';badge.style.color='#10b981';}
       btn.querySelectorAll('div').forEach(function(d){d.style.filter='none';});
     }
   }catch(e){}
